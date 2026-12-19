@@ -13,6 +13,7 @@ const stats = ref<AdminStats>()
 const loading = ref(true)
 const error = ref('')
 const signingOut = ref(false)
+const saving = ref(false)
 const retry = ref(0)
 let redirectTarget: string | undefined
 
@@ -70,13 +71,11 @@ async function logout() {
     <XpWindow v-if="loading" title="発表場の管理">
       <p role="status">ログイン状態を確認しています…</p>
     </XpWindow>
-    <XpWindow v-else-if="stats" class="admin-window" title="発表場のプロパティ" closable @close="router.push('/')">
-      <AdminTabs :initial="stats" @expired="retry++" />
+    <XpWindow v-else-if="stats" class="admin-window" title="発表場のプロパティ"
+      :closable="!saving && !signingOut" @close="router.push('/')">
+      <AdminTabs :initial="stats" :signing-out="signingOut" @expired="retry++"
+        @busy="saving = $event" @logout="logout" @close="router.push('/')" />
       <p v-if="error" role="alert">{{ error }}</p>
-      <div class="window-actions">
-        <XpButton :disabled="signingOut" @click="logout">ログアウト</XpButton>
-        <XpButton @click="router.push('/')">閉じる</XpButton>
-      </div>
     </XpWindow>
     <XpWindow v-else-if="error" title="発表場の管理" closable @close="router.replace('/')">
       <p role="alert">{{ error }}</p>
