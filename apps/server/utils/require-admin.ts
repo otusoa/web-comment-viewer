@@ -1,7 +1,7 @@
 import { HTTPError, type H3Event } from 'h3'
 import { adminId } from '../db/admin'
 
-export async function requireAdmin(event: H3Event) {
+export async function getAdminSession(event: H3Event) {
   const auth = await event.context.auth
   if (!auth) throw new HTTPError({ status: 503 })
   if (!['GET', 'HEAD'].includes(event.req.method) &&
@@ -18,6 +18,11 @@ export async function requireAdmin(event: H3Event) {
     event.res.headers.append('set-cookie', cookie)
   }
   event.res.headers.set('cache-control', 'no-store')
+  return response
+}
+
+export async function requireAdmin(event: H3Event) {
+  const response = await getAdminSession(event)
   if (!response) throw new HTTPError({ status: 401 })
   if (response.user.id !== adminId) throw new HTTPError({ status: 403 })
   return response

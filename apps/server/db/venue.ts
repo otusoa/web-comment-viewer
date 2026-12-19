@@ -4,7 +4,8 @@ import type { AdminPin, AdminVenue, UpdateVenueRequest } from 'shared'
 import { createPinCipher } from '../utils/venue-pin'
 import { logger } from '../utils/logger'
 import type { openDatabase } from './index'
-import { venue, venueSession } from './schema'
+import { pinAttempt, venue, venueSession } from './schema'
+import { verifyPin } from './pin-attempt'
 
 type Database = ReturnType<typeof openDatabase>
 const venueId = '1'
@@ -67,6 +68,7 @@ export function createVenueService(db: Database) {
       }).where(and(eq(venue.id, venueId), eq(venue.revision, input.revision))).returning().get()
       if (!row) throw conflict()
       if (revoke) tx.delete(venueSession).where(eq(venueSession.venueId, venueId)).run()
+      if (closing) tx.delete(pinAttempt).run()
       return settings(row)
     })
     logger.info({ event: 'venue.updated', ...updated, regenerate, revoke }, '発表場の設定を更新しました')
@@ -77,6 +79,7 @@ export function createVenueService(db: Database) {
     settings: () => settings(getVenue(db)),
     update: (input: UpdateVenueRequest) => change(input),
     regenerate: (revision: number) => change({ revision }, true),
+    verifyPin: (browserId: string, input: string) => verifyPin(db, browserId, input, () => reveal().pin),
     reveal,
   }
 }

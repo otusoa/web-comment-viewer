@@ -24,3 +24,9 @@ export interface AdminPin {
   pin: string
   revision: number
 }
+
+export type VenueEntryResult =
+  | { code: 'OK' }
+  | { code: 'VENUE_CLOSED' | 'PIN_REQUIRED' }
+  | { code: 'PIN_INVALID'; remaining: number }
+  | { code: 'PIN_BLOCKED'; retryAfter: number }
