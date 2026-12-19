@@ -50,6 +50,7 @@ body {
 .desktop>.window {
   width: min(100%, var(--xp-window-width));
   min-width: 0;
+  overflow-y: scroll;
 }
 
 .title-bar {
@@ -97,7 +98,7 @@ button:enabled {
   padding: 0.5rem;
 }
 
-.window-body :is(textarea, input[type="text"]):focus {
+.window-body :is(textarea, input[type="text"], input[type="password"]):focus {
   outline: 1px solid var(--xp-accent);
 }
 

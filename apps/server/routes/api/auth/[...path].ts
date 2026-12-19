@@ -1,0 +1,29 @@
+import { HTTPError, defineHandler } from 'h3'
+import { getClientIp } from '../../../utils/comment-rate-limit'
+import { recheckAdmins } from '../../../utils/socket-channels'
+
+const allowed = new Set([
+  'POST /api/auth/sign-in/username',
+  'POST /api/auth/sign-out',
+  'GET /api/auth/get-session',
+])
+
+export default defineHandler(async (event) => {
+  const request = event.req
+  const url = new URL(request.url)
+  if (!allowed.has(`${request.method} ${url.pathname}`)) {
+    throw new HTTPError({ status: 404 })
+  }
+  // 初回ログインは Cookie がないため、ここでも送信元を確認する。
+  const auth = await event.context.auth
+  if (!auth) throw new HTTPError({ status: 503 })
+  if (request.method === 'POST' && !event.context.trustedOrigins.has(request.headers.get('origin') ?? '')) {
+    throw new HTTPError({ status: 403 })
+  }
+  // クライアントが指定した値は使わず、接続元から判定した IP で上書きする。
+  request.headers.set('x-client-ip', getClientIp(event))
+  const response = await auth.handler(request)
+  if (url.pathname === '/api/auth/sign-out') await recheckAdmins()
+  response.headers.set('cache-control', 'no-store')
+  return response
+})

@@ -1,4 +1,8 @@
-import { defineEventHandler } from 'h3'
+import { defineHandler } from 'h3'
 import { listComments } from '../../utils/comment-store'
+import { requireVenueSession } from '../../utils/venue-cookie'
 
-export default defineEventHandler(() => listComments())
+export default defineHandler(event => {
+  requireVenueSession(event)
+  return listComments()
+})

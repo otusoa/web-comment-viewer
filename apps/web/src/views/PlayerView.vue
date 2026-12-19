@@ -11,8 +11,13 @@ import XpWindow from '../components/xp/XpWindow.vue'
 import { useCommentSocket } from '../composables/useCommentSocket'
 
 const comments = ref<Comment[]>([])
+const emit = defineEmits<{ reauth: []; closed: []; kicked: [] }>()
 const { status: connectionStatus, admitted } = useCommentSocket(comment => comments.value.push(comment))
-const occupied = computed(() => connectionStatus.value === '入室不可')
+const deniedReason = computed(() => {
+  if (connectionStatus.value === '入室不可') return 'ほかの人が入室中です！'
+  if (connectionStatus.value === '復帰期限切れ') return '登壇枠の復帰期限が切れました。もう一度入室してください。'
+  return ''
+})
 const player = ref<HTMLElement>()
 const video = ref<HTMLVideoElement>()
 const stream = shallowRef<MediaStream>()
@@ -96,19 +101,30 @@ async function toggleFullscreen() {
   }
 }
 
-watch(occupied, (blocked) => {
-  if (blocked) {
-    finishExit(false)
-    stopCapture()
-    comments.value = []
+function endPresentation() {
+  finishExit(false)
+  stopCapture()
+  comments.value = []
+  if (player.value && document.fullscreenElement === player.value) {
+    void document.exitFullscreen().catch(() => {
+      // 画面の破棄時にブラウザ側ですでに解除された場合は何もしない。
+    })
   }
-})
+}
+
+watch(connectionStatus, value => {
+  const reauth = value === '再入場が必要' || value === '入場が必要'
+  if (!reauth && !deniedReason.value && value !== '開催終了' && value !== '強制退室') return
+  endPresentation()
+  if (reauth) emit('reauth')
+  if (value === '開催終了') emit('closed')
+  if (value === '強制退室') emit('kicked')
+}, { flush: 'sync' })
 
 onMounted(() => window.addEventListener('pagehide', stopCapture))
 onBeforeUnmount(() => {
-  finishExit(false)
   window.removeEventListener('pagehide', stopCapture)
-  stopCapture()
+  endPresentation()
 })
 
 function removeComment(id: string) {
@@ -117,8 +133,8 @@ function removeComment(id: string) {
 </script>
 
 <template>
-  <XpDialog v-if="occupied" title="発表場(登壇者)" confirm-label="トップに戻る" @close="$router.push('/')">
-    <p role="alert">ほかの人が入室中です！</p>
+  <XpDialog v-if="deniedReason" title="発表場(登壇者)" confirm-label="トップに戻る" @close="$router.push('/')">
+    <p role="alert">{{ deniedReason }}</p>
   </XpDialog>
 
   <main v-else-if="!admitted" class="desktop">

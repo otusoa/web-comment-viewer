@@ -1,0 +1,9 @@
+import { defineHandler, readValidatedBody } from 'h3'
+import { z } from 'zod'
+
+const regenerate = z.strictObject({ revision: z.number().int().nonnegative() })
+
+export default defineHandler(async event => {
+  const { revision } = await readValidatedBody(event, regenerate)
+  return event.context.venue.regenerate(revision)
+})

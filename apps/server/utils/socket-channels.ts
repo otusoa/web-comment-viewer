@@ -1,0 +1,163 @@
+import type { Peer } from 'crossws'
+import type { AdminStats, AdminVenue, Comment, SocketMessage, VenueNotice } from 'shared'
+import { logger } from './logger'
+import { presenterDisconnected, presenterStatus, resetPresenter, takePresenterForKick } from './presenter-slot'
+import { commentCount } from './comment-store'
+import { statsChanged } from './stats-events'
+
+export type Channel = 'public' | 'participant' | 'presenter' | 'admin'
+interface Connection {
+  expiresAt?: number
+  timer?: ReturnType<typeof setTimeout>
+  refresh?: () => Promise<number | undefined>
+}
+
+const channels: Record<Channel, Map<Peer, Connection>> = {
+  public: new Map(),
+  participant: new Map(),
+  presenter: new Map(),
+  admin: new Map(),
+}
+
+export function detach(channel: Channel, peer: Peer, normal = false) {
+  const connection = channels[channel].get(peer)
+  if (!connection) return
+  clearTimeout(connection.timer)
+  channels[channel].delete(peer)
+  statsChanged()
+  if (channel === 'presenter') presenterDisconnected(peer, normal)
+  logger.info({ event: 'ws.closed', channel, peerId: peer.id }, '接続を解除しました')
+}
+
+function disconnect(channel: Channel, peer: Peer, code = 4003) {
+  detach(channel, peer, code !== 1011)
+  peer.close(code)
+}
+
+function endEntry(channel: 'participant' | 'presenter', peer: Peer, notice: VenueNotice) {
+  // 通知を受信できなかった場合でも終了と再認証を区別できるようにする。
+  try {
+    peer.send(JSON.stringify(notice))
+  } catch {
+    logger.warn({ event: 'ws.notice_failed', channel, peerId: peer.id }, '退出通知を送信できませんでした')
+  }
+  disconnect(channel, peer, notice.type === 'venue.closed' ? 4004 : 4003)
+}
+
+function expire(channel: Channel, peer: Peer) {
+  if (channel === 'participant' || channel === 'presenter') {
+    endEntry(channel, peer, { type: 'venue.reauth', reason: 'session.expired' })
+  } else {
+    disconnect(channel, peer)
+  }
+}
+
+async function checkExpiry(channel: Channel, peer: Peer, connection: Connection) {
+  if (connection.refresh) {
+    // 管理者は HTTP 経由で期限が延長されている場合がある。
+    const expiresAt = await connection.refresh().catch(() => undefined)
+    if (channels[channel].get(peer) !== connection) return
+    connection.expiresAt = expiresAt
+  }
+  if (!connection.expiresAt || connection.expiresAt <= Date.now()) {
+    expire(channel, peer)
+    return
+  }
+  scheduleExpiry(channel, peer, connection)
+}
+
+function scheduleExpiry(channel: Channel, peer: Peer, connection: Connection) {
+  clearTimeout(connection.timer)
+  if (!connection.expiresAt) return
+  const delay = Math.min(connection.expiresAt - Date.now(), 2_147_483_647)
+  connection.timer = setTimeout(() => void checkExpiry(channel, peer, connection), delay)
+}
+
+export function recheckAdmins() {
+  return Promise.all([...channels.admin].map(([peer, connection]) => checkExpiry('admin', peer, connection)))
+}
+
+export function attach(channel: Channel, peer: Peer, connection: Connection) {
+  channels[channel].set(peer, connection)
+  statsChanged()
+  scheduleExpiry(channel, peer, connection)
+  logger.info({ event: 'ws.accepted', channel, peerId: peer.id }, '接続を受け付けました')
+}
+
+export function sendToPeer(channel: Channel, peer: Peer, message: SocketMessage) {
+  const connection = channels[channel].get(peer)
+  if (!connection) return
+  if (connection.expiresAt && connection.expiresAt <= Date.now()) {
+    expire(channel, peer)
+    return
+  }
+  try {
+    peer.send(JSON.stringify(message))
+  } catch {
+    disconnect(channel, peer, 1011)
+  }
+}
+
+export function broadcastComment(comment: Comment) {
+  for (const channel of ['participant', 'presenter'] as const) {
+    for (const peer of channels[channel].keys()) {
+      sendToPeer(channel, peer, { type: 'comment.created', comment })
+    }
+  }
+}
+
+export function broadcastVenueState({ isOpen, pinEnabled }: AdminVenue) {
+  for (const channel of ['public', 'admin'] as const) {
+    for (const peer of channels[channel].keys()) {
+      sendToPeer(channel, peer, { type: 'venue.updated', isOpen, pinEnabled })
+    }
+  }
+}
+
+export function getAdminStats(venue: AdminVenue): AdminStats {
+  const now = Date.now()
+  const connections = {
+    public: channels.public.size,
+    participant: channels.participant.size,
+    presenter: channels.presenter.size,
+    admin: channels.admin.size,
+  }
+  return {
+    observedAt: new Date(now).toISOString(),
+    venue,
+    connections: { ...connections, total: Object.values(connections).reduce((sum, count) => sum + count, 0) },
+    presenter: presenterStatus(now),
+    commentCount: commentCount(),
+  }
+}
+
+export function broadcastAdminStats(settings: () => AdminVenue) {
+  if (!channels.admin.size) return
+  const stats = getAdminStats(settings())
+  for (const peer of channels.admin.keys()) sendToPeer('admin', peer, { type: 'admin.stats', stats })
+}
+
+export function revokeVenueSockets(notice: VenueNotice) {
+  resetPresenter()
+  for (const channel of ['participant', 'presenter'] as const) {
+    for (const peer of channels[channel].keys()) endEntry(channel, peer, notice)
+  }
+}
+
+export function closeSockets() {
+  resetPresenter()
+  for (const channel of Object.keys(channels) as Channel[]) {
+    for (const peer of channels[channel].keys()) disconnect(channel, peer, 1001)
+  }
+}
+
+export function kickPresenter() {
+  const target = takePresenterForKick()
+  if (!target) return false
+  if (target.peer) {
+    sendToPeer('presenter', target.peer, { type: 'player.kicked' })
+    disconnect('presenter', target.peer, 4005)
+  }
+  logger.info({ event: 'player.kicked', reconnecting: !target.peer }, '登壇者を強制退室させました')
+  return true
+}
