@@ -1,5 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { Peer } from 'crossws'
+import type { PresenterStatus } from 'shared'
+import { statsChanged } from './stats-events'
 
 const graceMs = 30_000
 interface Slot {
@@ -17,8 +19,21 @@ let slot: Slot | undefined
 const kicked = new Map<string, ReturnType<typeof setTimeout>>()
 
 function releaseSlot() {
+  if (!slot) return
   clearTimeout(slot?.timer)
   slot = undefined
+  statsChanged()
+}
+
+export function presenterStatus(now: number): PresenterStatus {
+  const current = currentSlot()
+  if (!current) return { state: 'vacant' }
+  const joinedAt = new Date(current.joinedAt).toISOString()
+  const elapsedSeconds = Math.max(0, Math.floor((now - current.joinedAt) / 1000))
+  if (current.deadline !== undefined) {
+    return { state: 'reconnecting', joinedAt, elapsedSeconds, reconnectUntil: new Date(current.deadline).toISOString() }
+  }
+  return { state: 'connected', joinedAt, elapsedSeconds }
 }
 
 function currentSlot() {

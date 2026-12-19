@@ -9,6 +9,7 @@ import type { openDatabase } from './index'
 import { pinAttempt, venue, venueSession } from './schema'
 import { verifyPin } from './pin-attempt'
 import { createVenueSessions } from './venue-session'
+import { statsChanged } from '../utils/stats-events'
 
 type Database = ReturnType<typeof openDatabase>
 const venueId = '1'
@@ -81,6 +82,7 @@ export function createVenueService(db: Database) {
         : { type: 'venue.reauth', reason: regenerate ? 'pin.regenerated' : 'pin.enabled' })
     }
     if (current.isOpen !== isOpen || current.pinEnabled !== pinEnabled) broadcastVenueState(updated)
+    statsChanged()
     logger.info({ event: 'venue.updated', ...updated, regenerate, revoke }, '発表場の設定を更新しました')
     return updated
   }

@@ -42,7 +42,21 @@ export type VenueNotice =
   | { type: 'venue.closed' }
   | { type: 'venue.reauth'; reason: 'pin.regenerated' | 'pin.enabled' | 'session.expired' }
 
+export type PresenterStatus =
+  | { state: 'vacant' }
+  | { state: 'connected'; joinedAt: string; elapsedSeconds: number }
+  | { state: 'reconnecting'; joinedAt: string; elapsedSeconds: number; reconnectUntil: string }
+
+export interface AdminStats {
+  observedAt: string
+  venue: AdminVenue
+  connections: { public: number; participant: number; presenter: number; admin: number; total: number }
+  presenter: PresenterStatus
+  commentCount: number
+}
+
 export type SocketMessage =
+  | { type: 'admin.stats'; stats: AdminStats }
   | VenueNotice
   | { type: 'venue.updated'; isOpen: boolean; pinEnabled: boolean }
   | { type: 'comment.created'; comment: Comment }

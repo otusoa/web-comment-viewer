@@ -1,7 +1,9 @@
 import type { Peer } from 'crossws'
-import type { AdminVenue, Comment, SocketMessage, VenueNotice } from 'shared'
+import type { AdminStats, AdminVenue, Comment, SocketMessage, VenueNotice } from 'shared'
 import { logger } from './logger'
-import { presenterDisconnected, resetPresenter, takePresenterForKick } from './presenter-slot'
+import { presenterDisconnected, presenterStatus, resetPresenter, takePresenterForKick } from './presenter-slot'
+import { commentCount } from './comment-store'
+import { statsChanged } from './stats-events'
 
 export type Channel = 'public' | 'participant' | 'presenter' | 'admin'
 interface Connection {
@@ -22,6 +24,7 @@ export function detach(channel: Channel, peer: Peer, normal = false) {
   if (!connection) return
   clearTimeout(connection.timer)
   channels[channel].delete(peer)
+  statsChanged()
   if (channel === 'presenter') presenterDisconnected(peer, normal)
   logger.info({ event: 'ws.closed', channel, peerId: peer.id }, '接続を解除しました')
 }
@@ -76,6 +79,7 @@ export function recheckAdmins() {
 
 export function attach(channel: Channel, peer: Peer, connection: Connection) {
   channels[channel].set(peer, connection)
+  statsChanged()
   scheduleExpiry(channel, peer, connection)
   logger.info({ event: 'ws.accepted', channel, peerId: peer.id }, '接続を受け付けました')
 }
@@ -108,6 +112,29 @@ export function broadcastVenueState({ isOpen, pinEnabled }: AdminVenue) {
       sendToPeer(channel, peer, { type: 'venue.updated', isOpen, pinEnabled })
     }
   }
+}
+
+export function getAdminStats(venue: AdminVenue): AdminStats {
+  const now = Date.now()
+  const connections = {
+    public: channels.public.size,
+    participant: channels.participant.size,
+    presenter: channels.presenter.size,
+    admin: channels.admin.size,
+  }
+  return {
+    observedAt: new Date(now).toISOString(),
+    venue,
+    connections: { ...connections, total: Object.values(connections).reduce((sum, count) => sum + count, 0) },
+    presenter: presenterStatus(now),
+    commentCount: commentCount(),
+  }
+}
+
+export function broadcastAdminStats(settings: () => AdminVenue) {
+  if (!channels.admin.size) return
+  const stats = getAdminStats(settings())
+  for (const peer of channels.admin.keys()) sendToPeer('admin', peer, { type: 'admin.stats', stats })
 }
 
 export function revokeVenueSockets(notice: VenueNotice) {

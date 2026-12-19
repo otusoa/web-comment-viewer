@@ -4,13 +4,15 @@ import { createAuth } from '../db/auth'
 import { createVenueService } from '../db/venue'
 import { readAdminConfig, syncAdmin } from '../db/admin'
 import { logger } from '../utils/logger'
-import { closeSockets } from '../utils/socket-channels'
+import { broadcastAdminStats, closeSockets } from '../utils/socket-channels'
+import { onStatsChange } from '../utils/stats-events'
 
 export default definePlugin((nitro) => {
   const config = readAdminConfig()
   const db = openDatabase()
   const venue = createVenueService(db)
   const auth = createAuth(db)
+  const unsubscribe = onStatsChange(() => broadcastAdminStats(venue.settings))
   // 管理者の同期中は認証処理と終了処理で完了を待つ。
   const ready = syncAdmin(db, auth, config).then(() => auth).catch(() => {
     logger.error({ event: 'admin.sync.failed' }, '管理者の同期に失敗したため認証を停止しました')
@@ -22,6 +24,7 @@ export default definePlugin((nitro) => {
     context.venue = venue
   })
   nitro.hooks.hook('close', async () => {
+    unsubscribe()
     closeSockets()
     await ready
     db.$client.close()
