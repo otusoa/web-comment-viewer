@@ -1,20 +1,31 @@
 {
-  "name": "discord-comment-viewer",
-  "version": "2.0.2",
-  "private": true,
+  "name": "cp-lt",
+  "version": "1.0.0",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "api": "node api/server.js"
+    "dev": "pnpm -r --parallel run dev",
+    "build": "pnpm -r run build",
+    "typecheck": "pnpm -r run typecheck",
+    "web:dev": "pnpm --filter web run dev",
+    "web:build": "pnpm --filter web run build",
+    "web:typecheck": "pnpm --filter web run typecheck",
+    "server:dev": "pnpm --filter server run dev",
+    "server:build": "pnpm --filter server run build",
+    "server:typecheck": "pnpm --filter server run typecheck",
+    "shared:typecheck": "pnpm --filter shared run typecheck"
   },
-  "dependencies": {
-    "discord.js": "^14.22.1",
-    "express": "^4.18.2",
-    "next": "^14.0.0",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0",
-    "socket.io": "^4.7.5",
-    "socket.io-client": "^4.8.1"
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/otusoa/web-comment-viewer.git"
+  },
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/otusoa/web-comment-viewer/issues"
+  },
+  "homepage": "https://github.com/otusoa/web-comment-viewer#readme",
+  "private": true,
+  "packageManager": "pnpm@12.16.1",
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^5.9.3"
   }
 }

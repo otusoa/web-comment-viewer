@@ -1,2 +1,4 @@
-.next
+dist
+.nitro
+.output
 node_modules

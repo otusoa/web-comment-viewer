@@ -1,0 +1,16 @@
+{
+  "name": "server",
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "nitro dev --port 3000",
+    "build": "nitro build",
+    "typecheck": "tsc --noEmit"
+  },
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "h3": "^1.15.11",
+    "nitropack": "^2.14.0",
+    "shared": "workspace:*"
+  }
+}
