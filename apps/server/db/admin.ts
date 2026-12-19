@@ -6,7 +6,7 @@ import type { createAuth } from './auth'
 import { account, session, user } from './auth-schema'
 import { logger } from '../utils/logger'
 
-const adminId = 'admin'
+export const adminId = 'admin'
 
 export function readAdminConfig() {
   const result = z.object({

@@ -5,25 +5,41 @@ import type { openDatabase } from './index'
 import { authOptions } from './auth-options'
 import * as schema from './auth-schema'
 
+const seconds = z.coerce.number().int().positive().max(2_147_483_647)
 const config = z.object({
+  ADMIN_SESSION_EXPIRES_IN: seconds.default(43200),
+  ADMIN_SESSION_UPDATE_AGE: seconds.default(3600),
   BETTER_AUTH_SECRET: z.string().trim().min(32),
   BETTER_AUTH_URL: z.url({ protocol: /^https?$/ }).refine(value => {
     const url = new URL(value)
     return value === url.origin || value === url.origin + '/'
   }),
+}).refine(env => env.ADMIN_SESSION_UPDATE_AGE < env.ADMIN_SESSION_EXPIRES_IN, {
+  path: ['ADMIN_SESSION_UPDATE_AGE'],
 })
 
 export function createAuth(db: ReturnType<typeof openDatabase>) {
   const env = config.safeParse(process.env)
   if (!env.success) {
-    throw new Error('BETTER_AUTH_SECRET（32文字以上）と BETTER_AUTH_URL（公開オリジン）を設定してください')
+    const fields = env.error.issues.map(issue => issue.path.join('.'))
+    throw new Error(`認証設定を確認してください（${fields.join('、')}）。更新間隔は有効期限より短くしてください`)
   }
   return betterAuth({
     ...authOptions,
     database: drizzleAdapter(db, { provider: 'sqlite', schema }),
     secret: env.data.BETTER_AUTH_SECRET,
     baseURL: env.data.BETTER_AUTH_URL,
-    advanced: { ipAddress: { ipAddressHeaders: ['x-client-ip'] } },
+    session: {
+      expiresIn: env.data.ADMIN_SESSION_EXPIRES_IN,
+      updateAge: env.data.ADMIN_SESSION_UPDATE_AGE,
+      // ログアウトやパスワード変更による失効を毎回 DB で確認する。
+      cookieCache: { enabled: false },
+    },
+    advanced: {
+      ipAddress: { ipAddressHeaders: ['x-client-ip'] },
+      useSecureCookies: env.data.BETTER_AUTH_URL.startsWith('https:'),
+      defaultCookieAttributes: { httpOnly: true, sameSite: 'lax' },
+    },
     rateLimit: {
       enabled: true,
       storage: 'memory',

@@ -1,0 +1,88 @@
+import { and, eq } from 'drizzle-orm'
+import { HTTPError } from 'h3'
+import type { AdminPin, AdminVenue, UpdateVenueRequest } from 'shared'
+import { createPinCipher } from '../utils/venue-pin'
+import { logger } from '../utils/logger'
+import type { openDatabase } from './index'
+import { venue, venueSession } from './schema'
+
+type Database = ReturnType<typeof openDatabase>
+const venueId = '1'
+
+export function getVenue(db: Database) {
+  const state = db.select().from(venue).where(eq(venue.id, venueId)).get()
+  if (!state) throw new Error('発表場の設定が見つかりません')
+  return state
+}
+
+export function initializeVenue(db: Database) {
+  // 初回だけスキーマの既定値を使い、再起動時は更新日時や入場権限の世代も維持する。
+  const result = db.insert(venue).values({ id: venueId })
+    .onConflictDoNothing({ target: venue.id }).run()
+  const { isOpen, pinEnabled } = getVenue(db)
+  return { created: result.changes === 1, isOpen, pinEnabled }
+}
+
+function settings(state: typeof venue.$inferSelect): AdminVenue {
+  const { isOpen, pinEnabled, revision, openedAt } = state
+  return { isOpen, pinEnabled, revision, openedAt: openedAt?.toISOString() ?? null }
+}
+
+export function createVenueService(db: Database) {
+  const cipher = createPinCipher()
+  const saved = getVenue(db)
+  // 鍵の取り違えで開催中の PIN を上書きしないよう起動時にも確認する。
+  if (saved.encryptedPin !== null) cipher.reveal(saved.encryptedPin)
+
+  function reveal(): AdminPin {
+    const { encryptedPin, revision } = getVenue(db)
+    if (!encryptedPin) throw new HTTPError({ status: 409, message: '開催されていません' })
+    return { pin: cipher.reveal(encryptedPin), revision }
+  }
+
+  function change(input: UpdateVenueRequest, regenerate = false) {
+    const current = getVenue(db)
+    const conflict = () => new HTTPError({ status: 409, message: '設定を再取得してください' })
+    if (current.revision !== input.revision) throw conflict()
+    const isOpen = input.isOpen ?? current.isOpen
+    const pinEnabled = input.pinEnabled ?? current.pinEnabled
+    if (regenerate && !current.isOpen) throw new HTTPError({ status: 409, message: '開催されていません' })
+    if (!regenerate && current.isOpen === isOpen && current.pinEnabled === pinEnabled) return settings(current)
+
+    const opening = !current.isOpen && isOpen
+    const closing = current.isOpen && !isOpen
+    const revoke = closing || regenerate || (current.isOpen && !current.pinEnabled && pinEnabled)
+    let encryptedPin = current.encryptedPin
+    if (closing) encryptedPin = null
+    if (opening) encryptedPin = cipher.issue()
+    if (regenerate) encryptedPin = cipher.issue(reveal().pin)
+
+    // 状態変更と参加者の一括失効を同時に確定する。
+    const updated = db.transaction(tx => {
+      const row = tx.update(venue).set({
+        isOpen, pinEnabled, encryptedPin,
+        openedAt: opening ? new Date() : closing ? null : current.openedAt,
+        revision: current.revision + 1,
+        accessVersion: current.accessVersion + Number(revoke),
+      }).where(and(eq(venue.id, venueId), eq(venue.revision, input.revision))).returning().get()
+      if (!row) throw conflict()
+      if (revoke) tx.delete(venueSession).where(eq(venueSession.venueId, venueId)).run()
+      return settings(row)
+    })
+    logger.info({ event: 'venue.updated', ...updated, regenerate, revoke }, '発表場の設定を更新しました')
+    return updated
+  }
+
+  return {
+    settings: () => settings(getVenue(db)),
+    update: (input: UpdateVenueRequest) => change(input),
+    regenerate: (revision: number) => change({ revision }, true),
+    reveal,
+  }
+}
+
+declare module 'h3' {
+  interface H3EventContext {
+    venue: ReturnType<typeof createVenueService>
+  }
+}
