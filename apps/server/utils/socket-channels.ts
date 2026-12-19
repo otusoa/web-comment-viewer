@@ -1,6 +1,7 @@
 import type { Peer } from 'crossws'
 import type { AdminVenue, Comment, SocketMessage, VenueNotice } from 'shared'
 import { logger } from './logger'
+import { presenterDisconnected, resetPresenter, takePresenterForKick } from './presenter-slot'
 
 export type Channel = 'public' | 'participant' | 'presenter' | 'admin'
 interface Connection {
@@ -16,16 +17,17 @@ const channels: Record<Channel, Map<Peer, Connection>> = {
   admin: new Map(),
 }
 
-export function detach(channel: Channel, peer: Peer) {
+export function detach(channel: Channel, peer: Peer, normal = false) {
   const connection = channels[channel].get(peer)
   if (!connection) return
   clearTimeout(connection.timer)
   channels[channel].delete(peer)
+  if (channel === 'presenter') presenterDisconnected(peer, normal)
   logger.info({ event: 'ws.closed', channel, peerId: peer.id }, '接続を解除しました')
 }
 
 function disconnect(channel: Channel, peer: Peer, code = 4003) {
-  detach(channel, peer)
+  detach(channel, peer, code !== 1011)
   peer.close(code)
 }
 
@@ -73,18 +75,6 @@ export function recheckAdmins() {
 }
 
 export function attach(channel: Channel, peer: Peer, connection: Connection) {
-  if (channel === 'presenter') {
-    for (const [holder, entry] of channels.presenter) {
-      // 退出直後は close 通知が次の入室より遅れることがある。
-      if ((holder.websocket.readyState ?? 1) >= 2) detach(channel, holder)
-      else if (entry.expiresAt && entry.expiresAt <= Date.now()) expire(channel, holder)
-      else {
-        logger.warn({ event: 'ws.rejected', peerId: peer.id, holderId: holder.id }, '登壇枠は使用中です')
-        peer.close(4001, 'Player occupied')
-        return
-      }
-    }
-  }
   channels[channel].set(peer, connection)
   scheduleExpiry(channel, peer, connection)
   logger.info({ event: 'ws.accepted', channel, peerId: peer.id }, '接続を受け付けました')
@@ -121,13 +111,26 @@ export function broadcastVenueState({ isOpen, pinEnabled }: AdminVenue) {
 }
 
 export function revokeVenueSockets(notice: VenueNotice) {
+  resetPresenter()
   for (const channel of ['participant', 'presenter'] as const) {
     for (const peer of channels[channel].keys()) endEntry(channel, peer, notice)
   }
 }
 
 export function closeSockets() {
+  resetPresenter()
   for (const channel of Object.keys(channels) as Channel[]) {
     for (const peer of channels[channel].keys()) disconnect(channel, peer, 1001)
   }
+}
+
+export function kickPresenter() {
+  const target = takePresenterForKick()
+  if (!target) return false
+  if (target.peer) {
+    sendToPeer('presenter', target.peer, { type: 'player.kicked' })
+    disconnect('presenter', target.peer, 4005)
+  }
+  logger.info({ event: 'player.kicked', reconnecting: !target.peer }, '登壇者を強制退室させました')
+  return true
 }

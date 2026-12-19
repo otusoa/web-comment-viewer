@@ -46,4 +46,5 @@ export type SocketMessage =
   | VenueNotice
   | { type: 'venue.updated'; isOpen: boolean; pinEnabled: boolean }
   | { type: 'comment.created'; comment: Comment }
-  | { type: 'player.accepted' }
+  | { type: 'player.accepted'; token: string }
+  | { type: 'player.kicked' }
