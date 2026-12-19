@@ -79,7 +79,18 @@ docker compose ps
 4. **参加者** は [コメント投稿画面](http://localhost:8080/rooms/1/post) から投稿します。手元で試す場合は別ブラウザやプライベートウィンドウを使うと、参加者のPIN入力も確認できます。
 5. **管理者** は「全般」で「開催終了」→「適用」と進みます。登壇者と参加者の入場権限が失効し、画面共有が停止してコメント履歴が消えます。
 
-上記のリンクは同じPCで試すためのものです。Composeの公開先は `127.0.0.1` に限定しています。別端末から利用する場合は、利用者がアクセスできるHTTPSのURLを用意し、HTTPと `/ws/` のWebSocket接続を同じサーバーへ転送してください。`BETTER_AUTH_URL` にはブラウザで開くオリジンを指定します。
+### 同じLANのスマホやPCから開く
+
+標準のCompose設定ではホストPCだけが接続できます。家庭内LANでも使う場合は、ルートの `.env` に次の2行を追加し、`LAN_IP` をホストPCのLAN側IPv4アドレスに合わせます。
+
+```dotenv
+LAN_IP=192.168.0.16
+COMPOSE_FILE=compose.yaml;compose.lan.yaml
+```
+
+Windows以外ではファイルの区切りに `:` を使います。`docker compose up -d` で反映すると、[compose.lan.yaml](compose.lan.yaml) がlocalhostに加えて指定IPにも同じポートを公開し、HTTPとWebSocketの許可リストに追加します。コンテナの再作成時は接続が切れ、メモリ上のコメント履歴と登壇枠が消えます。
+
+`HOST_PORT=8080` の例では、同じネットワークの端末から `http://192.168.0.16:8080/rooms/1/post` を開けます。IPが変わったら `LAN_IP` を更新して再度反映してください。LAN側のHTTP接続では画面共有に制約があるため、登壇者はホストPCのlocalhost、またはHTTPSで利用してください。
 
 ### 運用時の挙動
 
