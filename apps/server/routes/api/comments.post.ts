@@ -8,7 +8,7 @@ import { addComment } from '../../utils/comment-store'
 const createCommentSchema = z.object({
   text: z.string()
     .regex(/\S/, 'コメントを入力してください')
-    .refine(text => Array.from(text).length <= 200, 'コメントは200文字以内で入力してください'),
+    .refine(text => Array.from(text).length <= 25, 'コメントは25文字以内で入力してください'),
 }) satisfies z.ZodType<CreateCommentRequest>
 
 export default defineEventHandler(async (event) => {

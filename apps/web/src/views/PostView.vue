@@ -6,7 +6,7 @@ import XpStatusBar from '../components/xp/XpStatusBar.vue'
 import XpTextBox from '../components/xp/XpTextBox.vue'
 import XpWindow from '../components/xp/XpWindow.vue'
 
-const maxLength = 200
+const maxLength = 25
 const text = ref('')
 const sending = ref(false)
 const error = ref('')
@@ -55,17 +55,8 @@ async function submit() {
   <main class="desktop">
     <XpWindow title="コメント投稿" closable @close="$router.push('/')">
       <form @submit.prevent="submit">
-        <XpTextBox
-          v-model="text"
-          label="コメント"
-          multiline
-          rows="4"
-          required
-          aria-describedby="count feedback"
-          :aria-invalid="Boolean(validationError)"
-          :readonly="sending"
-          @input="clearFeedback"
-        />
+        <XpTextBox v-model="text" label="コメント" multiline rows="4" required aria-describedby="count feedback"
+          :aria-invalid="Boolean(validationError)" :readonly="sending" @input="clearFeedback" />
         <div class="window-actions">
           <XpButton type="submit" :disabled="sending || !text || Boolean(validationError)">
             {{ sending ? '送信中…' : '送信' }}

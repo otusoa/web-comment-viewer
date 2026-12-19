@@ -99,24 +99,22 @@ function removeComment(id: string) {
 </script>
 
 <template>
-  <XpDialog
-    v-if="occupied"
-    title="プレイヤー"
-    confirm-label="トップに戻る"
-    @close="$router.push('/')"
-  >
+  <XpDialog v-if="occupied" title="プレイヤー" confirm-label="トップに戻る" @close="$router.push('/')">
     <p role="alert">ほかの人が入室中です！</p>
   </XpDialog>
 
   <main v-else ref="player" class="player" aria-label="プレイヤー" @fullscreenchange="syncFullscreen">
     <video ref="video" autoplay muted playsinline aria-label="画面収録映像"></video>
-    <DanmakuComment
-      v-for="comment in comments"
-      :key="comment.id"
-      :text="comment.text"
-      @end="removeComment(comment.id)"
-    />
+    <DanmakuComment v-for="comment in comments" :key="comment.id" :text="comment.text"
+      @end="removeComment(comment.id)" />
     <XpWindow title="発表場" class="controls" :class="{ sharing: stream }" closable @close="$router.push('/')">
+      <template #controls>
+        <XpButton
+          :aria-label="fullscreen ? 'Restore' : 'Maximize'"
+          :title="fullscreen ? '全画面を終了' : '全画面'"
+          @click="toggleFullscreen"
+        />
+      </template>
       <p v-if="!stream">「画面収録開始」から共有する画面を選んでください。</p>
       <div class="actions">
         <XpButton @click="toggleFullscreen">
@@ -124,6 +122,10 @@ function removeComment(id: string) {
         </XpButton>
         <XpButton :disabled="selecting" @click="toggleCapture">
           {{ selecting ? '選択中…' : stream ? '画面収録停止' : '画面収録開始' }}
+        </XpButton>
+
+        <XpButton @click="$router.push('/')" aria-label="Close">
+          退出する
         </XpButton>
       </div>
       <template #status>
