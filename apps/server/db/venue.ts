@@ -6,6 +6,7 @@ import { logger } from '../utils/logger'
 import type { openDatabase } from './index'
 import { pinAttempt, venue, venueSession } from './schema'
 import { verifyPin } from './pin-attempt'
+import { createVenueSessions } from './venue-session'
 
 type Database = ReturnType<typeof openDatabase>
 const venueId = '1'
@@ -76,6 +77,7 @@ export function createVenueService(db: Database) {
   }
 
   return {
+    sessions: createVenueSessions(db),
     settings: () => settings(getVenue(db)),
     update: (input: UpdateVenueRequest) => change(input),
     regenerate: (revision: number) => change({ revision }, true),
