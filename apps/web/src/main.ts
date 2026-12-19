@@ -6,11 +6,14 @@ import PlayerView from './views/PlayerView.vue'
 import PostView from './views/PostView.vue'
 import PlaceholderView from './views/PlaceholderView.vue'
 import './styles/theme.scss'
+import './styles/icons.scss'
 
 const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', component: HomeView },
+    { path: '/admin', component: () => import('./views/AdminView.vue') },
+    { path: '/admin/login', component: () => import('./views/AdminView.vue') },
     { path: '/rooms/1/player', component: PlayerView },
     { path: '/rooms/1/post', component: PostView },
     { path: '/how', component: PlaceholderView, props: { title: '使い方' } },
