@@ -1,0 +1,43 @@
+<template>
+  <footer class="taskbar">
+    <nav aria-label="フッター">
+      <RouterLink to="/license">ライセンス</RouterLink>
+      <RouterLink to="/how">使い方</RouterLink>
+    </nav>
+  </footer>
+</template>
+
+<style scoped lang="scss">
+.taskbar {
+  background: var(--xp-taskbar);
+  box-shadow: inset 0 1px #ffffff80, inset 0 -2px #00247866;
+  padding: 4px var(--xp-space) calc(4px + env(safe-area-inset-bottom));
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+a {
+  padding: 0.35rem 1rem;
+  border-radius: 3px;
+  background: #ffffff16;
+  box-shadow: inset 1px 1px #ffffff55, inset -1px -1px #003486aa;
+  color: white;
+  text-decoration: none;
+  text-shadow: 1px 1px #003486;
+
+  &:hover,
+  &:focus-visible {
+    background: #ffffff38;
+    text-decoration: underline;
+  }
+
+  &:active {
+    background: #00348688;
+    box-shadow: inset 1px 1px 3px #002478;
+  }
+}
+</style>

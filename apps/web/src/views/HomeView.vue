@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
+import SiteFooter from '../components/site/SiteFooter.vue'
 import XpButton from '../components/xp/XpButton.vue'
 import XpConfirmDialog from '../components/xp/XpConfirmDialog.vue'
 import XpGroupBox from '../components/xp/XpGroupBox.vue'
@@ -16,37 +17,47 @@ function enterPlayer() {
 </script>
 
 <template>
-  <main class="desktop">
-    <XpWindow title="発表場">
-      <p class="subtitle">プログラミング部</p>
-      <h1 class="title"><i>ようこそ！</i></h1>
-      <XpGroupBox legend="参加方法を選んでください">
-        <div class="choice">
-          <XpButton @click="showEntryConfirm = true">登壇者</XpButton>
-          <span>画面を共有してコメントを表示します。</span>
-        </div>
-        <div class="choice">
-          <XpButton @click="router.push('/rooms/1/post')">コメント場</XpButton>
-          <span>発表を見ながらコメントを送ります。</span>
-        </div>
-      </XpGroupBox>
-      <div class="window-actions">
-        <RouterLink to="/how">使い方はこちら</RouterLink>
-      </div>
-    </XpWindow>
-    <XpConfirmDialog
-      v-if="showEntryConfirm"
-      title="発表者入室の確認"
-      confirm-label="入室する"
-      @confirm="enterPlayer"
-      @cancel="showEntryConfirm = false"
-    >
-      <p>発表場に入場しますか？登壇者として参加している人のみお願いします。</p>
-    </XpConfirmDialog>
-  </main>
+  <div class="home">
+    <main class="desktop">
+      <XpWindow title="発表場">
+        <p class="subtitle">プログラミング部</p>
+        <h1 class="title"><i>ようこそ！</i></h1>
+        <XpGroupBox legend="参加方法を選んでください">
+          <div class="choice">
+            <XpButton @click="showEntryConfirm = true">登壇者</XpButton>
+            <span>画面を共有してコメントを表示します。</span>
+          </div>
+          <div class="choice">
+            <XpButton @click="router.push('/rooms/1/post')">コメント場</XpButton>
+            <span>発表を見ながらコメントを送ります。</span>
+          </div>
+        </XpGroupBox>
+      </XpWindow>
+      <XpConfirmDialog
+        v-if="showEntryConfirm"
+        title="発表者入室の確認"
+        confirm-label="入室する"
+        @confirm="enterPlayer"
+        @cancel="showEntryConfirm = false"
+      >
+        <p>発表場に入場しますか？登壇者として参加している人のみお願いします。</p>
+      </XpConfirmDialog>
+    </main>
+    <SiteFooter />
+  </div>
 </template>
 
 <style scoped lang="scss">
+.home {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  min-height: 100dvh;
+}
+
+.desktop {
+  min-height: auto;
+}
+
 .subtitle {
   font-size: 1.25rem;
   color: var(--xp-text-secondary);

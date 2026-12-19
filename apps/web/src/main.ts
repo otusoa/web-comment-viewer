@@ -14,6 +14,7 @@ const router = createRouter({
     { path: '/rooms/1/player', component: PlayerView },
     { path: '/rooms/1/post', component: PostView },
     { path: '/how', component: PlaceholderView, props: { title: '使い方' } },
+    { path: '/license', component: PlaceholderView, props: { title: 'ライセンス' } },
   ],
 })
 
