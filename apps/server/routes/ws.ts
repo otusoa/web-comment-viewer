@@ -25,12 +25,13 @@ export default defineWebSocketHandler({
       peer.close(4001, 'Player occupied')
       return
     }
+    peer.send(JSON.stringify({ type: 'player.accepted' }))
     commentSubscribers.set(peer, performance.now())
     logger.info({
       event: 'ws.accepted',
       peerId: peer.id,
       subscribers: commentSubscribers.size,
-    }, 'プレイヤーが入室しました')
+    }, '登壇者が入室しました')
   },
   close(peer, { code }) {
     const released = commentSubscribers.delete(peer)

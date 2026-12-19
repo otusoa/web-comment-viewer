@@ -11,7 +11,7 @@ import XpWindow from '../components/xp/XpWindow.vue'
 import { useCommentSocket } from '../composables/useCommentSocket'
 
 const comments = ref<Comment[]>([])
-const connectionStatus = useCommentSocket(comment => comments.value.push(comment))
+const { status: connectionStatus, admitted } = useCommentSocket(comment => comments.value.push(comment))
 const occupied = computed(() => connectionStatus.value === '入室不可')
 const player = ref<HTMLElement>()
 const video = ref<HTMLVideoElement>()
@@ -22,7 +22,7 @@ const error = ref('')
 const confirmExit = shallowRef<(leave: boolean) => void>()
 
 onBeforeRouteLeave(() => {
-  if (occupied.value) return true
+  if (!admitted.value) return true
   return new Promise<boolean>((resolve) => {
     confirmExit.value?.(false)
     confirmExit.value = resolve
@@ -59,7 +59,7 @@ async function toggleCapture() {
   selecting.value = true
   try {
     const capture = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false })
-    // 共有先を選んでいる間にプレイヤーを離れた場合も映像を解放する。
+    // 共有先を選んでいる間に登壇者を離れた場合も映像を解放する。
     if (!selecting.value || !video.value || !capture.active) {
       for (const track of capture.getTracks()) track.stop()
       return
@@ -117,11 +117,23 @@ function removeComment(id: string) {
 </script>
 
 <template>
-  <XpDialog v-if="occupied" title="プレイヤー" confirm-label="トップに戻る" @close="$router.push('/')">
+  <XpDialog v-if="occupied" title="発表場(登壇者)" confirm-label="トップに戻る" @close="$router.push('/')">
     <p role="alert">ほかの人が入室中です！</p>
   </XpDialog>
 
-  <main v-else ref="player" class="player" aria-label="プレイヤー" @fullscreenchange="syncFullscreen">
+  <main v-else-if="!admitted" class="desktop">
+    <XpWindow title="発表場" closable @close="$router.push('/')">
+      <p id="entry-status" role="status">
+        {{ connectionStatus === '再接続中' ? '再接続しています…' : '入室できるか確認しています…' }}
+      </p>
+      <progress aria-labelledby="entry-status"></progress>
+      <div class="window-actions">
+        <XpButton @click="$router.push('/')">キャンセル</XpButton>
+      </div>
+    </XpWindow>
+  </main>
+
+  <main v-else ref="player" class="player" aria-label="登壇者" @fullscreenchange="syncFullscreen">
     <video ref="video" autoplay muted playsinline aria-label="画面収録映像"></video>
     <DanmakuComment v-for="comment in comments" :key="comment.id" :text="comment.text"
       @end="removeComment(comment.id)" />
@@ -144,16 +156,11 @@ function removeComment(id: string) {
         <XpStatusBar>コメント配信：{{ connectionStatus }}</XpStatusBar>
       </template>
     </XpWindow>
-    <XpDialog v-if="error" title="プレイヤー" @close="error = ''">
+    <XpDialog v-if="error" title="登壇者" @close="error = ''">
       <p role="alert">{{ error }}</p>
     </XpDialog>
-    <XpConfirmDialog
-      v-if="confirmExit"
-      title="退出の確認"
-      confirm-label="退出する"
-      @confirm="finishExit(true)"
-      @cancel="finishExit(false)"
-    >
+    <XpConfirmDialog v-if="confirmExit" title="退出の確認" confirm-label="退出する" @confirm="finishExit(true)"
+      @cancel="finishExit(false)">
       <p>発表場から退出しますか？</p>
       <p v-if="stream">退出すると画面共有も終了します。</p>
     </XpConfirmDialog>
@@ -161,6 +168,10 @@ function removeComment(id: string) {
 </template>
 
 <style scoped lang="scss">
+progress {
+  width: 100%;
+}
+
 .player {
   position: fixed;
   inset: 0;

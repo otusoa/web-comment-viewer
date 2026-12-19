@@ -1,10 +1,11 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import type { Comment } from 'shared'
 
-function parseComment(data: unknown): Comment | undefined {
+function parseMessage(data: unknown): Comment | { type: 'player.accepted' } | undefined {
   if (typeof data !== 'string') return
   try {
     const comment = JSON.parse(data)
+    if (comment?.type === 'player.accepted') return { type: 'player.accepted' }
     if (
       typeof comment?.id === 'string' &&
       typeof comment.text === 'string' &&
@@ -17,6 +18,7 @@ function parseComment(data: unknown): Comment | undefined {
 
 export function useCommentSocket(onComment: (comment: Comment) => void) {
   const status = ref('接続中')
+  const admitted = ref(false)
   let socket: WebSocket | undefined
   let retryTimer: number | undefined
 
@@ -35,16 +37,20 @@ export function useCommentSocket(onComment: (comment: Comment) => void) {
       return
     }
 
-    socket.onopen = () => {
-      status.value = '接続済み'
-    }
     socket.onmessage = (event) => {
-      const comment = parseComment(event.data)
-      if (comment) onComment(comment)
+      const message = parseMessage(event.data)
+      if (!message) return
+      if ('type' in message && message.type === 'player.accepted') {
+        admitted.value = true
+        status.value = '接続済み'
+      } else if (admitted.value && 'id' in message) {
+        onComment(message)
+      }
     }
     socket.onclose = (event) => {
       socket = undefined
       if (event.code === 4001) {
+        admitted.value = false
         status.value = '入室不可'
         return
       }
@@ -53,6 +59,7 @@ export function useCommentSocket(onComment: (comment: Comment) => void) {
   }
 
   function disconnect() {
+    admitted.value = false
     window.clearTimeout(retryTimer)
     retryTimer = undefined
     if (!socket) return
@@ -81,5 +88,5 @@ export function useCommentSocket(onComment: (comment: Comment) => void) {
     disconnect()
   })
 
-  return status
+  return { status, admitted }
 }
