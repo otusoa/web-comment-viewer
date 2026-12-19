@@ -1,11 +1,12 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import type { Comment } from 'shared'
+import type { Comment, VenueNotice } from 'shared'
 
-function parseMessage(data: unknown): Comment | { type: 'player.accepted' } | undefined {
+function parseMessage(data: unknown): Comment | { type: 'player.accepted' | VenueNotice['type'] } | undefined {
   if (typeof data !== 'string') return
   try {
     const message = JSON.parse(data)
     if (message?.type === 'player.accepted') return { type: 'player.accepted' }
+    if (message?.type === 'venue.closed' || message?.type === 'venue.reauth') return { type: message.type }
     if (message?.type !== 'comment.created') return
     const comment = message.comment
     if (
@@ -42,18 +43,21 @@ export function useCommentSocket(onComment: (comment: Comment) => void) {
     socket.onmessage = (event) => {
       const message = parseMessage(event.data)
       if (!message) return
-      if ('type' in message && message.type === 'player.accepted') {
+      if ('id' in message) {
+        if (admitted.value) onComment(message)
+      } else if (message.type === 'player.accepted') {
         admitted.value = true
         status.value = '接続済み'
-      } else if (admitted.value && 'id' in message) {
-        onComment(message)
+      } else {
+        disconnect()
+        status.value = message.type === 'venue.closed' ? '開催終了' : '再入場が必要'
       }
     }
     socket.onclose = async (event) => {
       socket = undefined
-      if (event.code === 4001 || event.code === 4003) {
+      if (event.code === 4001 || event.code === 4003 || event.code === 4004) {
         admitted.value = false
-        status.value = event.code === 4001 ? '入室不可' : '入場が必要'
+        status.value = event.code === 4001 ? '入室不可' : event.code === 4004 ? '開催終了' : '再入場が必要'
         return
       }
       // ブラウザからは握手時の認可拒否と通信障害を区別できない。
@@ -63,7 +67,7 @@ export function useCommentSocket(onComment: (comment: Comment) => void) {
         if (generation !== version) return
         if (state?.admitted === false) {
           admitted.value = false
-          status.value = '入場が必要'
+          status.value = state.isOpen ? '入場が必要' : '開催終了'
           return
         }
       }

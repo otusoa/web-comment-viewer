@@ -38,7 +38,12 @@ export interface VenueSessionStatus {
   expiresAt: string | null
 }
 
+export type VenueNotice =
+  | { type: 'venue.closed' }
+  | { type: 'venue.reauth'; reason: 'pin.regenerated' | 'pin.enabled' | 'session.expired' }
+
 export type SocketMessage =
+  | VenueNotice
   | { type: 'venue.updated'; isOpen: boolean; pinEnabled: boolean }
   | { type: 'comment.created'; comment: Comment }
   | { type: 'player.accepted' }

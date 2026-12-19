@@ -15,6 +15,8 @@ const { status: connectionStatus, admitted } = useCommentSocket(comment => comme
 const deniedReason = computed(() => {
   if (connectionStatus.value === '入室不可') return 'ほかの人が入室中です！'
   if (connectionStatus.value === '入場が必要') return '発表場への入場が必要です。'
+  if (connectionStatus.value === '再入場が必要') return '入場権限が失効しました。もう一度入場してください。'
+  if (connectionStatus.value === '開催終了') return '発表場の開催が終了しました。'
   return ''
 })
 const player = ref<HTMLElement>()

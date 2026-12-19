@@ -1,5 +1,5 @@
 import type { Peer } from 'crossws'
-import type { Comment, SocketMessage } from 'shared'
+import type { AdminVenue, Comment, SocketMessage, VenueNotice } from 'shared'
 import { logger } from './logger'
 
 export type Channel = 'public' | 'participant' | 'presenter' | 'admin'
@@ -29,6 +29,24 @@ function disconnect(channel: Channel, peer: Peer, code = 4003) {
   peer.close(code)
 }
 
+function endEntry(channel: 'participant' | 'presenter', peer: Peer, notice: VenueNotice) {
+  // 通知を受信できなかった場合でも終了と再認証を区別できるようにする。
+  try {
+    peer.send(JSON.stringify(notice))
+  } catch {
+    logger.warn({ event: 'ws.notice_failed', channel, peerId: peer.id }, '退出通知を送信できませんでした')
+  }
+  disconnect(channel, peer, notice.type === 'venue.closed' ? 4004 : 4003)
+}
+
+function expire(channel: Channel, peer: Peer) {
+  if (channel === 'participant' || channel === 'presenter') {
+    endEntry(channel, peer, { type: 'venue.reauth', reason: 'session.expired' })
+  } else {
+    disconnect(channel, peer)
+  }
+}
+
 async function checkExpiry(channel: Channel, peer: Peer, connection: Connection) {
   if (connection.refresh) {
     // 管理者は HTTP 経由で期限が延長されている場合がある。
@@ -37,7 +55,7 @@ async function checkExpiry(channel: Channel, peer: Peer, connection: Connection)
     connection.expiresAt = expiresAt
   }
   if (!connection.expiresAt || connection.expiresAt <= Date.now()) {
-    disconnect(channel, peer)
+    expire(channel, peer)
     return
   }
   scheduleExpiry(channel, peer, connection)
@@ -59,7 +77,7 @@ export function attach(channel: Channel, peer: Peer, connection: Connection) {
     for (const [holder, entry] of channels.presenter) {
       // 退出直後は close 通知が次の入室より遅れることがある。
       if ((holder.websocket.readyState ?? 1) >= 2) detach(channel, holder)
-      else if (entry.expiresAt && entry.expiresAt <= Date.now()) disconnect(channel, holder)
+      else if (entry.expiresAt && entry.expiresAt <= Date.now()) expire(channel, holder)
       else {
         logger.warn({ event: 'ws.rejected', peerId: peer.id, holderId: holder.id }, '登壇枠は使用中です')
         peer.close(4001, 'Player occupied')
@@ -76,7 +94,7 @@ export function sendToPeer(channel: Channel, peer: Peer, message: SocketMessage)
   const connection = channels[channel].get(peer)
   if (!connection) return
   if (connection.expiresAt && connection.expiresAt <= Date.now()) {
-    disconnect(channel, peer)
+    expire(channel, peer)
     return
   }
   try {
@@ -94,9 +112,17 @@ export function broadcastComment(comment: Comment) {
   }
 }
 
-export function revokeVenueSockets() {
+export function broadcastVenueState({ isOpen, pinEnabled }: AdminVenue) {
+  for (const channel of ['public', 'admin'] as const) {
+    for (const peer of channels[channel].keys()) {
+      sendToPeer(channel, peer, { type: 'venue.updated', isOpen, pinEnabled })
+    }
+  }
+}
+
+export function revokeVenueSockets(notice: VenueNotice) {
   for (const channel of ['participant', 'presenter'] as const) {
-    for (const peer of channels[channel].keys()) disconnect(channel, peer)
+    for (const peer of channels[channel].keys()) endEntry(channel, peer, notice)
   }
 }
 

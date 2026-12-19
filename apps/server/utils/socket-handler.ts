@@ -29,12 +29,12 @@ export function socketHandler(channel: Channel) {
       open(peer) {
         // 握手中に入場権限が失効した接続を登録しない。
         if ((channel === 'participant' || channel === 'presenter') && !entry()) {
-          peer.close(4003)
+          peer.close(venue.settings().isOpen ? 4003 : 4004)
           return
         }
         attach(channel, peer, { expiresAt, refresh: channel === 'admin' ? adminExpiry : undefined })
         if (channel === 'presenter') sendToPeer(channel, peer, { type: 'player.accepted' })
-        if (channel === 'public') {
+        if (channel === 'public' || channel === 'admin') {
           const { isOpen, pinEnabled } = venue.settings()
           sendToPeer(channel, peer, { type: 'venue.updated', isOpen, pinEnabled })
         }
