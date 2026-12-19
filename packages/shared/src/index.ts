@@ -31,9 +31,9 @@ export type VenueEntryResult =
   | { code: 'PIN_INVALID'; remaining: number }
   | { code: 'PIN_BLOCKED'; retryAfter: number }
 
-export interface VenueSessionStatus {
-  isOpen: boolean
-  pinEnabled: boolean
+export type VenueStatus = Pick<AdminVenue, 'isOpen' | 'pinEnabled'>
+
+export interface VenueSessionStatus extends VenueStatus {
   admitted: boolean
   expiresAt: string | null
 }
@@ -58,7 +58,7 @@ export interface AdminStats {
 export type SocketMessage =
   | { type: 'admin.stats'; stats: AdminStats }
   | VenueNotice
-  | { type: 'venue.updated'; isOpen: boolean; pinEnabled: boolean }
+  | ({ type: 'venue.updated' } & VenueStatus)
   | { type: 'comment.created'; comment: Comment }
   | { type: 'player.accepted'; token: string }
   | { type: 'player.kicked' }

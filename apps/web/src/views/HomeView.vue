@@ -1,18 +1,31 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import SiteFooter from '../components/site/SiteFooter.vue'
 import XpButton from '../components/xp/XpButton.vue'
 import XpConfirmDialog from '../components/xp/XpConfirmDialog.vue'
 import XpGroupBox from '../components/xp/XpGroupBox.vue'
 import XpWindow from '../components/xp/XpWindow.vue'
+import XpStatusBar from '../components/xp/XpStatusBar.vue'
+import { useVenueStatus } from '../composables/useVenueStatus'
 
 const router = useRouter()
 const showEntryConfirm = ref(false)
+const { status, reconnecting } = useVenueStatus()
+const isOpen = computed(() => status.value?.isOpen === true)
+const statusText = computed(() => {
+  if (!status.value) return reconnecting.value ? '再接続しています…' : '開催状態を確認しています…'
+  if (!isOpen.value) return '現在、発表場は開かれていません。'
+  return status.value.pinEnabled ? '開催中（入場にはPINが必要です）' : '開催中（PIN不要）'
+})
+
+watch(isOpen, open => {
+  if (!open) showEntryConfirm.value = false
+})
 
 function enterPlayer() {
   showEntryConfirm.value = false
-  router.push('/rooms/1/player')
+  if (isOpen.value) router.push('/rooms/1/player')
 }
 </script>
 
@@ -24,14 +37,17 @@ function enterPlayer() {
         <h1 class="title"><i>ようこそ！</i></h1>
         <XpGroupBox legend="参加方法を選んでください">
           <div class="choice">
-            <XpButton @click="showEntryConfirm = true">登壇者</XpButton>
+            <XpButton :disabled="!isOpen" @click="showEntryConfirm = true">登壇者</XpButton>
             <span>画面を共有してコメントを表示します。</span>
           </div>
           <div class="choice">
-            <XpButton @click="router.push('/rooms/1/post')">コメント場</XpButton>
+            <XpButton :disabled="!isOpen" @click="router.push('/rooms/1/post')">コメント場</XpButton>
             <span>発表を見ながらコメントを送ります。</span>
           </div>
         </XpGroupBox>
+        <template #status>
+          <XpStatusBar>{{ statusText }}</XpStatusBar>
+        </template>
       </XpWindow>
       <XpConfirmDialog
         v-if="showEntryConfirm"
