@@ -4,6 +4,7 @@ import { createAuth } from '../db/auth'
 import { createVenueService } from '../db/venue'
 import { readAdminConfig, syncAdmin } from '../db/admin'
 import { logger } from '../utils/logger'
+import { closeSockets } from '../utils/socket-channels'
 
 export default definePlugin((nitro) => {
   const config = readAdminConfig()
@@ -21,6 +22,7 @@ export default definePlugin((nitro) => {
     context.venue = venue
   })
   nitro.hooks.hook('close', async () => {
+    closeSockets()
     await ready
     db.$client.close()
   })

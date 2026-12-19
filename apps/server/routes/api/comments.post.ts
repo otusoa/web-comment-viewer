@@ -1,7 +1,7 @@
 import { defineHandler, HTTPError, readValidatedBody } from 'h3'
 import { z } from 'zod'
 import type { CreateCommentRequest } from 'shared'
-import { broadcastComment } from '../../utils/comment-broadcast'
+import { broadcastComment } from '../../utils/socket-channels'
 import { enforceCommentRateLimit } from '../../utils/comment-rate-limit'
 import { addComment } from '../../utils/comment-store'
 import { requireVenueSession } from '../../utils/venue-cookie'

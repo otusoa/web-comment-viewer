@@ -12,7 +12,11 @@ import { useCommentSocket } from '../composables/useCommentSocket'
 
 const comments = ref<Comment[]>([])
 const { status: connectionStatus, admitted } = useCommentSocket(comment => comments.value.push(comment))
-const occupied = computed(() => connectionStatus.value === '入室不可')
+const deniedReason = computed(() => {
+  if (connectionStatus.value === '入室不可') return 'ほかの人が入室中です！'
+  if (connectionStatus.value === '入場が必要') return '発表場への入場が必要です。'
+  return ''
+})
 const player = ref<HTMLElement>()
 const video = ref<HTMLVideoElement>()
 const stream = shallowRef<MediaStream>()
@@ -96,7 +100,7 @@ async function toggleFullscreen() {
   }
 }
 
-watch(occupied, (blocked) => {
+watch(deniedReason, (blocked) => {
   if (blocked) {
     finishExit(false)
     stopCapture()
@@ -117,8 +121,8 @@ function removeComment(id: string) {
 </script>
 
 <template>
-  <XpDialog v-if="occupied" title="発表場(登壇者)" confirm-label="トップに戻る" @close="$router.push('/')">
-    <p role="alert">ほかの人が入室中です！</p>
+  <XpDialog v-if="deniedReason" title="発表場(登壇者)" confirm-label="トップに戻る" @close="$router.push('/')">
+    <p role="alert">{{ deniedReason }}</p>
   </XpDialog>
 
   <main v-else-if="!admitted" class="desktop">

@@ -1,5 +1,6 @@
 import { HTTPError, defineHandler } from 'h3'
 import { getClientIp } from '../../../utils/comment-rate-limit'
+import { recheckAdmins } from '../../../utils/socket-channels'
 
 const allowed = new Set([
   'POST /api/auth/sign-in/username',
@@ -22,6 +23,7 @@ export default defineHandler(async (event) => {
   // クライアントが指定した値は使わず、接続元から判定した IP で上書きする。
   request.headers.set('x-client-ip', getClientIp(event))
   const response = await auth.handler(request)
+  if (url.pathname === '/api/auth/sign-out') await recheckAdmins()
   response.headers.set('cache-control', 'no-store')
   return response
 })

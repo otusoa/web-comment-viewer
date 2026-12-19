@@ -37,3 +37,8 @@ export interface VenueSessionStatus {
   admitted: boolean
   expiresAt: string | null
 }
+
+export type SocketMessage =
+  | { type: 'venue.updated'; isOpen: boolean; pinEnabled: boolean }
+  | { type: 'comment.created'; comment: Comment }
+  | { type: 'player.accepted' }
