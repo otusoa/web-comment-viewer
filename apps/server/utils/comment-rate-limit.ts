@@ -1,18 +1,18 @@
 import { isIP } from 'node:net'
-import { createError, getRequestHeader, setResponseHeader, type H3Event } from 'h3'
+import { HTTPError, type H3Event } from 'h3'
 
 const intervalMs = 1000
 const nextAllowedAt = new Map<string, number>()
 
 export function getClientIp(event: H3Event): string {
-  const peer = event.node.req.socket.remoteAddress ?? 'unknown'
+  const peer = event.req.ip ?? 'unknown'
   const trustedProxy = process.env.TRUSTED_PROXY_IP
   if (!trustedProxy || !isIP(trustedProxy) || peer !== trustedProxy) {
     return peer
   }
 
   // 直前のプロキシが末尾に追加したアドレスだけを使う。
-  const forwarded = getRequestHeader(event, 'x-forwarded-for')?.split(',').at(-1)?.trim()
+  const forwarded = event.req.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim()
   return forwarded && isIP(forwarded) ? forwarded : peer
 }
 
@@ -27,8 +27,8 @@ export function enforceCommentRateLimit(event: H3Event): void {
   }
 
   if (nextAllowedAt.has(ip)) {
-    setResponseHeader(event, 'Retry-After', 1)
-    throw createError({ statusCode: 429, statusMessage: 'Too Many Requests' })
+    event.res.headers.set('Retry-After', '1')
+    throw new HTTPError({ status: 429, statusText: 'Too Many Requests' })
   }
 
   nextAllowedAt.set(ip, now + intervalMs)

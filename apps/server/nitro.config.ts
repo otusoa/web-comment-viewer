@@ -1,6 +1,7 @@
-import { defineNitroConfig } from 'nitropack/config'
+import { defineConfig } from 'nitro'
 
-export default defineNitroConfig({
+export default defineConfig({
   compatibilityDate: '2026-12-19',
-  experimental: { websocket: true },
+  serverDir: './',
+  features: { websocket: true },
 })

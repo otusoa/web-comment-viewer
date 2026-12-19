@@ -1,4 +1,4 @@
-import { defineEventHandler, readValidatedBody, setResponseStatus } from 'h3'
+import { defineHandler, readValidatedBody } from 'h3'
 import { z } from 'zod'
 import type { CreateCommentRequest } from 'shared'
 import { broadcastComment } from '../../utils/comment-broadcast'
@@ -11,11 +11,11 @@ const createCommentSchema = z.object({
     .refine(text => Array.from(text).length <= 25, 'コメントは25文字以内で入力してください'),
 }) satisfies z.ZodType<CreateCommentRequest>
 
-export default defineEventHandler(async (event) => {
+export default defineHandler(async (event) => {
   const body = await readValidatedBody(event, createCommentSchema.parse)
   enforceCommentRateLimit(event)
   const comment = addComment(body.text)
   broadcastComment(comment)
-  setResponseStatus(event, 201)
+  event.res.status = 201
   return comment
 })

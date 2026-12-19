@@ -1,4 +1,4 @@
-import { defineEventHandler } from 'h3'
+import { defineHandler } from 'h3'
 import { listComments } from '../../utils/comment-store'
 
-export default defineEventHandler(() => listComments())
+export default defineHandler(() => listComments())
