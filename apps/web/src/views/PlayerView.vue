@@ -11,12 +11,14 @@ import XpWindow from '../components/xp/XpWindow.vue'
 import { useCommentSocket } from '../composables/useCommentSocket'
 
 const comments = ref<Comment[]>([])
+const emit = defineEmits<{ reauth: []; closed: [] }>()
 const { status: connectionStatus, admitted } = useCommentSocket(comment => comments.value.push(comment))
+watch(connectionStatus, value => {
+  if (value === '再入場が必要' || value === '入場が必要') emit('reauth')
+  if (value === '開催終了') emit('closed')
+})
 const deniedReason = computed(() => {
   if (connectionStatus.value === '入室不可') return 'ほかの人が入室中です！'
-  if (connectionStatus.value === '入場が必要') return '発表場への入場が必要です。'
-  if (connectionStatus.value === '再入場が必要') return '入場権限が失効しました。もう一度入場してください。'
-  if (connectionStatus.value === '開催終了') return '発表場の開催が終了しました。'
   if (connectionStatus.value === '強制退室') return '管理者が登壇を終了しました。'
   if (connectionStatus.value === '復帰期限切れ') return '登壇枠の復帰期限が切れました。もう一度入室してください。'
   return ''

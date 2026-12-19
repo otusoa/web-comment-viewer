@@ -5,6 +5,10 @@ import XpButton from '../components/xp/XpButton.vue'
 import XpStatusBar from '../components/xp/XpStatusBar.vue'
 import XpTextBox from '../components/xp/XpTextBox.vue'
 import XpWindow from '../components/xp/XpWindow.vue'
+import { useParticipantSocket } from '../composables/useParticipantSocket'
+
+const emit = defineEmits<{ reauth: []; closed: [] }>()
+useParticipantSocket(() => emit('reauth'), () => emit('closed'))
 
 const maxLength = 25
 const text = ref('')
@@ -35,7 +39,9 @@ async function submit() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     })
-    if (response.status === 429) {
+    if (response.status === 403) {
+      emit('reauth')
+    } else if (response.status === 429) {
       error.value = '1秒待ってから再度送信してください。'
     } else if (!response.ok) {
       error.value = '送信できませんでした。時間をおいて再度お試しください。'
