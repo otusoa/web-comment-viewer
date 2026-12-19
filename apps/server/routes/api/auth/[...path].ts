@@ -17,7 +17,7 @@ export default defineHandler(async (event) => {
   // 初回ログインは Cookie がないため、ここでも送信元を確認する。
   const auth = await event.context.auth
   if (!auth) throw new HTTPError({ status: 503 })
-  if (request.method === 'POST' && request.headers.get('origin') !== new URL(auth.options.baseURL).origin) {
+  if (request.method === 'POST' && !event.context.trustedOrigins.has(request.headers.get('origin') ?? '')) {
     throw new HTTPError({ status: 403 })
   }
   // クライアントが指定した値は使わず、接続元から判定した IP で上書きする。

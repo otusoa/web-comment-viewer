@@ -28,7 +28,7 @@ export function socketHandler(channel: Channel) {
     let joined = false
     return {
       async upgrade(request) {
-        if (request.headers.get('origin') !== new URL(process.env.BETTER_AUTH_URL!).origin) {
+        if (!event.context.trustedOrigins.has(request.headers.get('origin') ?? '')) {
           return new Response(null, { status: 403 })
         }
         if (channel === 'public') return

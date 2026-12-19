@@ -15,7 +15,7 @@ const createCommentSchema = z.object({
 export default defineHandler(async (event) => {
   requireVenueSession(event)
   const origin = event.req.headers.get('origin')
-  if (origin && origin !== new URL(process.env.BETTER_AUTH_URL!).origin) {
+  if (origin && !event.context.trustedOrigins.has(origin)) {
     throw new HTTPError({ status: 403 })
   }
   const body = await readValidatedBody(event, createCommentSchema.parse)

@@ -5,7 +5,7 @@ export async function getAdminSession(event: H3Event) {
   const auth = await event.context.auth
   if (!auth) throw new HTTPError({ status: 503 })
   if (!['GET', 'HEAD'].includes(event.req.method) &&
-      event.req.headers.get('origin') !== new URL(auth.options.baseURL).origin) {
+      !event.context.trustedOrigins.has(event.req.headers.get('origin') ?? '')) {
     throw new HTTPError({ status: 403 })
   }
 

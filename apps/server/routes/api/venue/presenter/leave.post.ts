@@ -6,7 +6,7 @@ import { requireVenueSession } from '../../../../utils/venue-cookie'
 const leave = z.strictObject({ token: z.string().regex(/^[\w-]{43}$/) })
 
 export default defineHandler(async event => {
-  if (event.req.headers.get('origin') !== new URL(process.env.BETTER_AUTH_URL!).origin) {
+  if (!event.context.trustedOrigins.has(event.req.headers.get('origin') ?? '')) {
     throw new HTTPError({ status: 403 })
   }
   const { token } = await readValidatedBody(event, leave)

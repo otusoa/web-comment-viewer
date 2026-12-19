@@ -9,7 +9,7 @@ import VenuePinDialog from '../components/VenuePinDialog.vue'
 
 const route = useRoute()
 const router = useRouter()
-const phase = ref<'checking' | 'pin' | 'admitted' | 'closed' | 'failed'>('checking')
+const phase = ref<'checking' | 'pin' | 'admitted' | 'closed' | 'ended' | 'kicked' | 'failed'>('checking')
 const busy = ref(false)
 const reauth = ref(false)
 const failure = ref('')
@@ -89,13 +89,19 @@ onBeforeUnmount(() => request?.abort())
 </script>
 
 <template>
-  <RouterView v-if="phase === 'admitted'" @reauth="recheck" @closed="phase = 'closed'" />
+  <RouterView v-if="phase === 'admitted'" @reauth="recheck" @closed="phase = 'ended'" @kicked="phase = 'kicked'" />
   <main v-else class="desktop">
     <XpWindow v-if="phase === 'checking'" title="発表場">
       <p role="status">入場できるか確認しています…</p>
     </XpWindow>
     <VenuePinDialog v-else-if="phase === 'pin'" :busy="busy" :error="failure"
       :blocked-until="blockedUntil" :reauth="reauth" @submit="enter" @cancel="home" />
+    <XpDialog v-else-if="phase === 'ended'" title="開催終了" @close="home">
+      <p role="alert">発表場の開催が終了しました。トップページに戻ります。</p>
+    </XpDialog>
+    <XpDialog v-else-if="phase === 'kicked'" title="強制退室" @close="home">
+      <p role="alert">管理者が登壇を終了しました。トップページに戻ります。</p>
+    </XpDialog>
     <XpDialog v-else-if="phase === 'closed'" title="発表場" confirm-label="トップに戻る" @close="home">
       <p role="alert">現在、発表場は開かれていません。</p>
     </XpDialog>
