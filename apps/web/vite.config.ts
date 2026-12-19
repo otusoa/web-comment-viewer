@@ -7,6 +7,19 @@ export default defineConfig({
   plugins: [
     vue(),
     {
+      name: 'spa-entry-pages',
+      apply: 'build',
+      enforce: 'post',
+      generateBundle(_, bundle) {
+        const entry = bundle['index.html']
+        if (entry?.type !== 'asset') this.error('画面のHTMLを生成できませんでした')
+        // Vue Router の画面だけに入口を用意し、API と WebSocket は Nitro に任せる。
+        for (const path of ['admin', 'admin/login', 'rooms/1', 'rooms/1/player', 'rooms/1/post', 'how', 'license']) {
+          this.emitFile({ type: 'asset', fileName: `${path}/index.html`, source: entry.source })
+        }
+      },
+    },
+    {
       name: 'fix-xp-progress-selectors',
       enforce: 'pre',
       transform(css, id) {

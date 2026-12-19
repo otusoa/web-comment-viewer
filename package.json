@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "scripts": {
     "dev": "pnpm -r --parallel run dev",
-    "build": "pnpm -r run build",
-    "typecheck": "pnpm -r run typecheck",
+    "build": "pnpm web:build && pnpm server:build",
+    "typecheck": "pnpm -r run typecheck && tsc -p tests",
     "web:dev": "pnpm --filter web run dev --host",
     "web:build": "pnpm --filter web run build",
     "web:typecheck": "pnpm --filter web run typecheck",
@@ -15,7 +15,8 @@
     "db:auth:generate": "pnpm --filter server exec auth generate --config ./db/auth.config.ts --output ./db/auth-schema.ts --yes",
     "db:generate": "pnpm --filter server exec drizzle-kit generate",
     "db:migrate": "pnpm --filter server exec drizzle-kit migrate",
-    "db:studio": "pnpm --filter server exec drizzle-kit studio"
+    "db:studio": "pnpm --filter server exec drizzle-kit studio",
+    "test": "pnpm build && vitest run"
   },
   "repository": {
     "type": "git",
@@ -30,6 +31,7 @@
   "packageManager": "pnpm@12.16.1",
   "devDependencies": {
     "@types/node": "^24.19.5",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
   }
 }
