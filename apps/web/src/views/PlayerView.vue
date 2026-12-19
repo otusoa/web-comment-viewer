@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { Comment } from 'shared'
 import DanmakuComment from '../components/DanmakuComment.vue'
 import { useCommentSocket } from '../composables/useCommentSocket'
 
 const comments = ref<Comment[]>([])
 const connectionStatus = useCommentSocket(comment => comments.value.push(comment))
+const occupied = computed(() => connectionStatus.value === '入室不可')
 const player = ref<HTMLElement>()
 const video = ref<HTMLVideoElement>()
 const stream = shallowRef<MediaStream>()
@@ -75,6 +76,13 @@ async function toggleFullscreen() {
   }
 }
 
+watch(occupied, (blocked) => {
+  if (blocked) {
+    stopCapture()
+    comments.value = []
+  }
+})
+
 onMounted(() => window.addEventListener('pagehide', stopCapture))
 onBeforeUnmount(() => {
   window.removeEventListener('pagehide', stopCapture)
@@ -87,7 +95,12 @@ function removeComment(id: string) {
 </script>
 
 <template>
-  <main ref="player" class="player" aria-label="プレイヤー" @fullscreenchange="syncFullscreen">
+  <main v-if="occupied" class="panel">
+    <h1>プレイヤー</h1>
+    <p role="alert">ほかの人が入室中です！</p>
+    <RouterLink to="/">トップに戻る</RouterLink>
+  </main>
+  <main v-else ref="player" class="player" aria-label="プレイヤー" @fullscreenchange="syncFullscreen">
     <video ref="video" autoplay muted playsinline aria-label="画面収録映像"></video>
     <DanmakuComment
       v-for="comment in comments"

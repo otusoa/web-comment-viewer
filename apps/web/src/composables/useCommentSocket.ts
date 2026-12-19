@@ -42,8 +42,12 @@ export function useCommentSocket(onComment: (comment: Comment) => void) {
       const comment = parseComment(event.data)
       if (comment) onComment(comment)
     }
-    socket.onclose = () => {
+    socket.onclose = (event) => {
       socket = undefined
+      if (event.code === 4001) {
+        status.value = '入室不可'
+        return
+      }
       retry()
     }
   }
