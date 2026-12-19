@@ -1,0 +1,81 @@
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import type { Comment } from 'shared'
+
+function parseComment(data: unknown): Comment | undefined {
+  if (typeof data !== 'string') return
+  try {
+    const comment = JSON.parse(data)
+    if (
+      typeof comment?.id === 'string' &&
+      typeof comment.text === 'string' &&
+      typeof comment.createdAt === 'string'
+    ) return comment
+  } catch {
+    // JSON 形式でないメッセージは読み飛ばす。
+  }
+}
+
+export function useCommentSocket(onComment: (comment: Comment) => void) {
+  const status = ref('接続中')
+  let socket: WebSocket | undefined
+  let retryTimer: number | undefined
+
+  function retry() {
+    status.value = '再接続中'
+    retryTimer = window.setTimeout(connect, 3000)
+  }
+
+  function connect() {
+    retryTimer = undefined
+    const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
+    try {
+      socket = new WebSocket(`${protocol}//${location.host}/ws`)
+    } catch {
+      retry()
+      return
+    }
+
+    socket.onopen = () => {
+      status.value = '接続済み'
+    }
+    socket.onmessage = (event) => {
+      const comment = parseComment(event.data)
+      if (comment) onComment(comment)
+    }
+    socket.onclose = () => {
+      socket = undefined
+      retry()
+    }
+  }
+
+  function disconnect() {
+    window.clearTimeout(retryTimer)
+    retryTimer = undefined
+    if (!socket) return
+    socket.onopen = null
+    socket.onmessage = null
+    socket.onclose = null
+    socket.close()
+    socket = undefined
+  }
+
+  function restore(event: PageTransitionEvent) {
+    if (event.persisted) {
+      status.value = '接続中'
+      connect()
+    }
+  }
+
+  onMounted(() => {
+    window.addEventListener('pagehide', disconnect)
+    window.addEventListener('pageshow', restore)
+    connect()
+  })
+  onBeforeUnmount(() => {
+    window.removeEventListener('pagehide', disconnect)
+    window.removeEventListener('pageshow', restore)
+    disconnect()
+  })
+
+  return status
+}

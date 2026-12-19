@@ -2,8 +2,10 @@
 import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import type { Comment } from 'shared'
 import DanmakuComment from '../components/DanmakuComment.vue'
+import { useCommentSocket } from '../composables/useCommentSocket'
 
 const comments = ref<Comment[]>([])
+const connectionStatus = useCommentSocket(comment => comments.value.push(comment))
 const player = ref<HTMLElement>()
 const video = ref<HTMLVideoElement>()
 const stream = shallowRef<MediaStream>()
@@ -106,7 +108,10 @@ function removeComment(id: string) {
       <p>「画面収録開始」から共有する画面を選んでください。</p>
       <RouterLink to="/">トップに戻る</RouterLink>
     </div>
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <div class="feedback">
+      <p v-if="error" role="alert">{{ error }}</p>
+      <span role="status">コメント配信：{{ connectionStatus }}</span>
+    </div>
   </main>
 </template>
 
@@ -152,14 +157,22 @@ video {
   }
 }
 
-.error {
+.feedback {
   position: absolute;
   bottom: var(--space);
-  justify-self: center;
+  right: var(--space);
   z-index: 2;
-  padding: var(--space);
+  max-width: calc(100% - 2 * var(--space));
+  box-sizing: border-box;
+  padding: 0.5rem var(--space);
   background: var(--player-control);
   border-radius: var(--radius);
+  font-size: 0.875rem;
+  pointer-events: none;
+
+  p {
+    margin: 0 0 0.5rem;
+  }
 }
 
 .standby {
