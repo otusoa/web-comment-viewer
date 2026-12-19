@@ -9,10 +9,19 @@
   "type": "module",
   "private": true,
   "dependencies": {
+    "@better-auth/drizzle-adapter": "^1.7.30",
+    "better-auth": "^1.7.30",
+    "better-sqlite3": "^13.2.0",
+    "drizzle-orm": "^0.45.4",
     "h3": "^1.15.11",
     "nitropack": "^2.14.0",
     "pino": "^10.4.0",
     "shared": "workspace:*",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "auth": "^1.7.30",
+    "drizzle-kit": "^0.31.11"
   }
 }

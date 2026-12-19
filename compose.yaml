@@ -1,0 +1,12 @@
+services:
+  server:
+    build: .
+    environment:
+      DATABASE_URL: file:/data/cp-lt.sqlite
+    volumes:
+      - sqlite:/data
+    ports:
+      - "127.0.0.1:3000:3000"
+
+volumes:
+  sqlite:

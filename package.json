@@ -11,7 +11,11 @@
     "server:dev": "pnpm --filter server run dev --host",
     "server:build": "pnpm --filter server run build",
     "server:typecheck": "pnpm --filter server run typecheck",
-    "shared:typecheck": "pnpm --filter shared run typecheck"
+    "shared:typecheck": "pnpm --filter shared run typecheck",
+    "db:auth:generate": "pnpm --filter server exec auth generate --config ./db/auth.config.ts --output ./db/auth-schema.ts --yes",
+    "db:generate": "pnpm --filter server exec drizzle-kit generate",
+    "db:migrate": "pnpm --filter server exec drizzle-kit migrate",
+    "db:studio": "pnpm --filter server exec drizzle-kit studio"
   },
   "repository": {
     "type": "git",
