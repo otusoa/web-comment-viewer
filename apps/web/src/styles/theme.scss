@@ -1,0 +1,41 @@
+:root {
+  --page-bg: #181818;
+  --panel-bg: #fff;
+  --room-bg: #f7fafc;
+  --text: #2d3748;
+  --primary: #226bb3;
+  --accent: #22774e;
+  --on-action: #fff;
+  --radius: 0.5rem;
+  --space: 1rem;
+  --panel-padding: clamp(1rem, 5vw, 2rem);
+}
+
+body {
+  margin: 0;
+  background: var(--page-bg);
+  color: var(--text);
+  font-family: "Noto Sans JP", sans-serif;
+}
+
+.panel {
+  box-sizing: border-box;
+  width: min(35rem, 100% - 2 * var(--space));
+  margin: 2.5rem auto;
+  padding: var(--panel-padding);
+  background: var(--panel-bg);
+  border-radius: calc(2 * var(--radius));
+  text-align: center;
+
+  h1 {
+    margin: 0;
+    font-size: clamp(1.35rem, 5vw, 2rem);
+    font-weight: 800;
+  }
+
+  a {
+    color: var(--primary);
+    font-weight: 700;
+    text-underline-offset: 0.2em;
+  }
+}
