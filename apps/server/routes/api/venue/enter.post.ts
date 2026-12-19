@@ -35,16 +35,11 @@ export default defineHandler(async (event): Promise<VenueEntryResult> => {
       path: '/api/venue',
     })
   }
-  if (!pin) {
-    event.res.status = 403
-    return { code: 'PIN_REQUIRED' }
-  }
-
   const result = venue.verifyPin(browserId, pin)
   if (result.code === 'PIN_BLOCKED') {
     event.res.status = 429
     event.res.headers.set('retry-after', String(result.retryAfter))
-  } else if (result.code === 'PIN_INVALID') {
+  } else if (result.code === 'PIN_INVALID' || result.code === 'PIN_REQUIRED') {
     event.res.status = 403
   } else {
     issueVenueCookie(event)

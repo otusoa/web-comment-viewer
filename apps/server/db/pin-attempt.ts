@@ -9,7 +9,7 @@ const blockMs = 5 * 60 * 1000
 export function verifyPin(
   db: ReturnType<typeof openDatabase>,
   browserId: string,
-  input: string,
+  input: string | undefined,
   reveal: () => string,
 ) {
   const browserIdHash = createHash('sha256').update(browserId).digest('hex')
@@ -21,6 +21,9 @@ export function verifyPin(
     if (until > now) {
       return { code: 'PIN_BLOCKED', retryAfter: Math.ceil((until - now) / 1000) } as const
     }
+
+    // 初回表示や再読み込みでは失敗回数を増やさず、制限中なら残り時間を返す。
+    if (input === undefined) return { code: 'PIN_REQUIRED' } as const
 
     if (timingSafeEqual(Buffer.from(input), Buffer.from(reveal()))) {
       if (previous) tx.delete(pinAttempt).where(match).run()

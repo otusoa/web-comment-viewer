@@ -95,6 +95,10 @@ test('本番の画面配信・入場・登壇・コメント・権限失効', { 
   const wrong = { pin: pin === '000000' ? '111111' : '000000' }
   for (let i = 0; i < 4; i++) await request(enter, browser, wrong, 403)
   await request(enter, browser, wrong, 429)
+  const reload = await request(enter, browser, {}, 429)
+  const retryAfter = Number(reload.headers.get('retry-after'))
+  assert.ok(retryAfter > 0 && retryAfter <= 300)
+  assert.deepEqual(await reload.json(), { code: 'PIN_BLOCKED', retryAfter })
   await request(enter, browser, { pin }, 429)
   const participant = cookieOf(await request(enter, '', { pin }), 'cp_lt_venue=')
   const first = presenter(participant)

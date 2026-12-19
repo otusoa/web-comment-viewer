@@ -52,6 +52,7 @@ async function enter(pin?: string) {
         phase.value = 'closed'
         break
       case 'PIN_REQUIRED':
+        blockedUntil.value = 0
         phase.value = 'pin'
         break
       case 'PIN_INVALID':
@@ -59,6 +60,7 @@ async function enter(pin?: string) {
         break
       case 'PIN_BLOCKED':
         blockedUntil.value = Date.now() + result.retryAfter * 1000
+        phase.value = 'pin'
         break
       default:
         throw new Error()

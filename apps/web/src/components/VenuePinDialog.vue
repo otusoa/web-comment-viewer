@@ -9,6 +9,8 @@ const props = defineProps<{ busy: boolean; error: string; blockedUntil: number; 
 const emit = defineEmits<{ submit: [pin?: string]; cancel: [] }>()
 const { status } = useVenueStatus()
 const pin = ref('')
+const acknowledged = ref(false)
+watch(() => props.blockedUntil, () => { acknowledged.value = false })
 const now = ref(Date.now())
 const remaining = computed(() => Math.max(0, Math.ceil((props.blockedUntil - now.value) / 1000)))
 const timer = window.setInterval(() => { now.value = Date.now() }, 1000)
@@ -27,13 +29,17 @@ function submit() {
 </script>
 
 <template>
-  <XpDialog :title="reauth ? '発表場への再入場' : '発表場への入場'" @close="emit('cancel')">
+  <XpDialog v-if="remaining && !acknowledged" title="警告" @close="acknowledged = true">
+    <p role="alert">PINの試行回数が上限に達しています。</p>
+    <p>あと{{ remaining }}秒で再試行できます。</p>
+  </XpDialog>
+  <XpDialog v-else :title="reauth ? '発表場への再入場' : '発表場への入場'" @close="emit('cancel')">
     <p v-if="reauth">入場権限が失効しました。現在のPINを入力してください。</p>
     <form id="venue-entry" @submit.prevent="submit">
-      <XpTextBox v-model="pin" label="入場用PIN（半角数字6桁）" inputmode="numeric"
-        autocomplete="one-time-code" maxlength="6" autofocus required :readonly="busy || remaining > 0" />
-      <p v-if="remaining" role="status">試行回数の上限に達しました。あと{{ remaining }}秒で再試行できます。</p>
-      <p v-else-if="error" role="alert">{{ error }}</p>
+      <XpTextBox v-model="pin" label="入場用PIN（半角数字6桁）" inputmode="numeric" autocomplete="one-time-code" maxlength="6"
+        autofocus required :readonly="busy || remaining > 0" />
+      <p v-if="remaining" role="status">あと{{ remaining }}秒で再試行できます。</p>
+      <p v-if="error" role="alert">{{ error }}</p>
     </form>
     <template #actions>
       <div class="window-actions">
@@ -53,5 +59,8 @@ form :deep(input) {
   text-align: center;
   letter-spacing: .3em;
 }
-[role="alert"] { color: var(--xp-error); }
+
+[role="alert"] {
+  color: var(--xp-error);
+}
 </style>
