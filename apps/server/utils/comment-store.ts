@@ -22,3 +22,7 @@ export function addComment(text: string): Comment {
 export function listComments(): Comment[] {
   return comments.map(comment => ({ ...comment }))
 }
+
+export function clearComments(): void {
+  comments.length = 0
+}

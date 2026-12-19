@@ -3,6 +3,7 @@ import { HTTPError } from 'h3'
 import type { AdminPin, AdminVenue, UpdateVenueRequest } from 'shared'
 import { createPinCipher } from '../utils/venue-pin'
 import { logger } from '../utils/logger'
+import { clearComments } from '../utils/comment-store'
 import type { openDatabase } from './index'
 import { pinAttempt, venue, venueSession } from './schema'
 import { verifyPin } from './pin-attempt'
@@ -72,6 +73,7 @@ export function createVenueService(db: Database) {
       if (closing) tx.delete(pinAttempt).run()
       return settings(row)
     })
+    if (closing) clearComments()
     logger.info({ event: 'venue.updated', ...updated, regenerate, revoke }, '発表場の設定を更新しました')
     return updated
   }

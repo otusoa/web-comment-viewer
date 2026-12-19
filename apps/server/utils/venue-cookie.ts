@@ -1,4 +1,4 @@
-import { deleteCookie, getCookie, setCookie, type H3Event } from 'h3'
+import { deleteCookie, getCookie, setCookie, HTTPError, type H3Event } from 'h3'
 import { entryLifetimeSeconds } from '../db/venue-session'
 
 const cookieName = 'cp_lt_venue'
@@ -22,5 +22,15 @@ export function getVenueSession(event: H3Event) {
   const token = getCookie(event, cookieName)
   const session = event.context.venue.sessions.find(token)
   if (token && !session) deleteCookie(event, cookieName, attributes())
+  return session
+}
+
+export function requireVenueSession(event: H3Event) {
+  event.res.headers.set('cache-control', 'no-store')
+  const session = getVenueSession(event)
+  if (!session) {
+    const code = event.context.venue.settings().isOpen ? 'ENTRY_REQUIRED' : 'VENUE_CLOSED'
+    throw new HTTPError({ status: 403, data: { code } })
+  }
   return session
 }
