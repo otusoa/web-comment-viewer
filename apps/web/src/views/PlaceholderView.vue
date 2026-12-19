@@ -1,11 +1,17 @@
 <script setup lang="ts">
+import XpButton from '../components/xp/XpButton.vue'
+import XpWindow from '../components/xp/XpWindow.vue'
+
 defineProps<{ title: string }>()
 </script>
 
 <template>
-  <main class="panel">
-    <h1>{{ title }}</h1>
-    <p>このページは準備中です。</p>
-    <RouterLink to="/">トップに戻る</RouterLink>
+  <main class="desktop">
+    <XpWindow :title="title" closable @close="$router.push('/')">
+      <p>このページは準備中です。</p>
+      <div class="window-actions">
+        <XpButton @click="$router.push('/')">トップに戻る</XpButton>
+      </div>
+    </XpWindow>
   </main>
 </template>

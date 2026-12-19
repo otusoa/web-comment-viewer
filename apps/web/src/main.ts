@@ -1,3 +1,4 @@
+import 'xp.css/dist/XP.css'
 import { createApp } from 'vue'
 import { createRouter, createWebHistory, RouterView } from 'vue-router'
 import HomeView from './views/HomeView.vue'

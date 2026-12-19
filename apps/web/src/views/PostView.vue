@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { CreateCommentRequest } from 'shared'
+import XpButton from '../components/xp/XpButton.vue'
+import XpStatusBar from '../components/xp/XpStatusBar.vue'
+import XpTextBox from '../components/xp/XpTextBox.vue'
+import XpWindow from '../components/xp/XpWindow.vue'
 
 const maxLength = 200
 const text = ref('')
@@ -48,92 +52,47 @@ async function submit() {
 </script>
 
 <template>
-  <main class="panel">
-    <h1>コメント投稿</h1>
-    <form @submit.prevent="submit">
-      <textarea
-        v-model="text"
-        rows="4"
-        required
-        aria-label="コメント"
-        aria-describedby="count feedback"
-        :aria-invalid="Boolean(validationError)"
-        :readonly="sending"
-        @input="clearFeedback"
-      ></textarea>
-      <div class="actions">
-        <button type="submit" :disabled="sending || !text || Boolean(validationError)">
-          {{ sending ? '送信中…' : '送信' }}
-        </button>
-        <span id="count">{{ length }} / {{ maxLength }}文字</span>
-      </div>
-      <p id="feedback" role="status" :class="{ success: sent }">
-        {{ validationError || error || (sent ? '送信完了！' : '') }}
-      </p>
-    </form>
-    <RouterLink to="/">トップに戻る</RouterLink>
+  <main class="desktop">
+    <XpWindow title="コメント投稿" closable @close="$router.push('/')">
+      <form @submit.prevent="submit">
+        <XpTextBox
+          v-model="text"
+          label="コメント"
+          multiline
+          rows="4"
+          required
+          aria-describedby="count feedback"
+          :aria-invalid="Boolean(validationError)"
+          :readonly="sending"
+          @input="clearFeedback"
+        />
+        <div class="window-actions">
+          <XpButton type="submit" :disabled="sending || !text || Boolean(validationError)">
+            {{ sending ? '送信中…' : '送信' }}
+          </XpButton>
+          <XpButton @click="$router.push('/')">トップに戻る</XpButton>
+        </div>
+      </form>
+      <template #status>
+        <XpStatusBar>
+          <span id="feedback" :class="{ invalid: validationError || error, success: sent }">
+            {{ validationError || error || (sent ? '送信完了！' : '') }}
+          </span>
+          <template #detail>
+            <span id="count">{{ length }} / {{ maxLength }}文字</span>
+          </template>
+        </XpStatusBar>
+      </template>
+    </XpWindow>
   </main>
 </template>
 
-<style scoped lang="scss">
-.panel {
-  max-width: 29rem;
+<style scoped>
+.invalid {
+  color: var(--xp-error);
 }
 
-form {
-  margin-block: var(--space);
-  text-align: left;
-}
-
-textarea {
-  box-sizing: border-box;
-  width: 100%;
-  resize: vertical;
-  padding: 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  color: inherit;
-  background: var(--panel-bg);
-  font: inherit;
-  line-height: 1.6;
-
-  &[aria-invalid="true"] {
-    border-color: var(--error);
-  }
-}
-
-.actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space);
-  margin-top: 0.5rem;
-  font-size: 0.875rem;
-}
-
-button {
-  border: 0;
-  border-radius: var(--radius);
-  padding: 0.75rem 1.75rem;
-  background: var(--accent);
-  color: var(--on-action);
-  font-size: 1rem;
-  font-weight: 700;
-  cursor: pointer;
-
-  &:disabled {
-    opacity: 0.55;
-    cursor: default;
-  }
-}
-
-[role="status"] {
-  min-height: 1.5em;
-  margin: 0.5rem 0 0;
-  color: var(--error);
-
-  &.success {
-    color: var(--accent);
-  }
+.success {
+  color: var(--xp-success);
 }
 </style>

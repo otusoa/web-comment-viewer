@@ -1,59 +1,64 @@
+<script setup lang="ts">
+import XpButton from '../components/xp/XpButton.vue'
+import XpGroupBox from '../components/xp/XpGroupBox.vue'
+import XpWindow from '../components/xp/XpWindow.vue'
+</script>
+
 <template>
-  <main class="panel">
-    <h1>CP-LT<br />コメントビューア</h1>
-    <section class="room">
-      <h2>1F ホール</h2>
-      <div class="actions">
-        <RouterLink to="/rooms/1/player">プレイヤー</RouterLink>
-        <RouterLink to="/rooms/1/post" class="post">コメント</RouterLink>
+  <main class="desktop">
+    <XpWindow title="発表場">
+      <p class="subtitle">プログラミング部</p>
+      <h1 class="title"><i>ようこそ！</i></h1>
+      <XpGroupBox legend="参加方法を選んでください">
+        <div class="choice">
+          <XpButton @click="$router.push('/rooms/1/player')">登壇者</XpButton>
+          <span>画面を共有してコメントを表示します。</span>
+        </div>
+        <div class="choice">
+          <XpButton @click="$router.push('/rooms/1/post')">コメント場</XpButton>
+          <span>発表を見ながらコメントを送ります。</span>
+        </div>
+      </XpGroupBox>
+      <div class="window-actions">
+        <RouterLink to="/how">使い方はこちら</RouterLink>
       </div>
-    </section>
-    <RouterLink to="/how">使い方はこちら！</RouterLink>
+    </XpWindow>
   </main>
 </template>
 
 <style scoped lang="scss">
-.room {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space);
-  margin-block: var(--panel-padding);
-  padding: var(--space);
-  background: var(--room-bg);
-  border-radius: calc(1.5 * var(--radius));
-
-  h2 {
-    margin: 0;
-    font-size: 1.125rem;
-  }
-
-  @media (max-width: 32rem) {
-    flex-direction: column;
-  }
+.subtitle {
+  font-size: 1.25rem;
+  color: var(--xp-text-secondary);
+  margin-bottom: 0;
 }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: calc(var(--space) * 0.625);
+.title {
+  font-size: 2rem;
+  color: var(--xp-accent);
+  margin: 1rem;
+}
 
-  a {
-    padding: 0.75rem var(--space);
-    border-radius: var(--radius);
-    background: var(--primary);
-    color: var(--on-action);
-    font-size: 0.9375rem;
-    text-decoration: none;
+.choice {
+  display: grid;
+  grid-template-columns: 8rem 1fr;
+  align-items: center;
+  gap: var(--xp-space);
 
-    &:hover {
-      filter: brightness(0.9);
-    }
+  &+& {
+    margin-top: var(--xp-space);
+    border-top: 1px solid #d0d0bf;
+    padding-top: var(--xp-space);
   }
 
-  .post {
-    background: var(--accent);
+  button {
+    min-height: 2.75rem;
+  }
+
+  @media (max-width: 28rem) {
+    grid-template-columns: 1fr;
+    gap: 0.5rem;
+    text-align: center;
   }
 }
 </style>

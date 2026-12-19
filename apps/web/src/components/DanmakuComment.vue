@@ -27,32 +27,25 @@ onMounted(() => {
   >{{ text }}</span>
 </template>
 
-<style scoped lang="scss">
+<style scoped>
 .danmaku {
   position: absolute;
+  inset-inline-start: 0;
+  top: calc(var(--position) * max(0px, 100% - 1.2em));
   z-index: 1;
-  top: calc(2.5rem + var(--position) * max(0px, 100% - 2.5rem - 1.2em));
-  left: 0;
-  width: max-content;
-  padding-inline: 0.1em;
   pointer-events: none;
   white-space: nowrap;
+  width: max-content;
+  padding-inline: 0.1em;
+  font: bold var(--danmaku-size) / 1.2 var(--danmaku-font);
   color: var(--danmaku-color);
-  font-size: var(--danmaku-size);
-  font-weight: 700;
-  line-height: 1.2;
   -webkit-text-stroke: 4px var(--danmaku-outline);
   paint-order: stroke fill;
-  animation: scroll-left linear both;
+  animation: fly-across linear both;
 }
 
-@keyframes scroll-left {
-  from {
-    transform: translateX(100vw);
-  }
-
-  to {
-    transform: translateX(-100%);
-  }
+@keyframes fly-across {
+  from { transform: translateX(100vw); }
+  to { transform: translateX(-100%); }
 }
 </style>

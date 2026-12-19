@@ -2,6 +2,10 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { Comment } from 'shared'
 import DanmakuComment from '../components/DanmakuComment.vue'
+import XpButton from '../components/xp/XpButton.vue'
+import XpDialog from '../components/xp/XpDialog.vue'
+import XpStatusBar from '../components/xp/XpStatusBar.vue'
+import XpWindow from '../components/xp/XpWindow.vue'
 import { useCommentSocket } from '../composables/useCommentSocket'
 
 const comments = ref<Comment[]>([])
@@ -95,11 +99,15 @@ function removeComment(id: string) {
 </script>
 
 <template>
-  <main v-if="occupied" class="panel">
-    <h1>プレイヤー</h1>
+  <XpDialog
+    v-if="occupied"
+    title="プレイヤー"
+    confirm-label="トップに戻る"
+    @close="$router.push('/')"
+  >
     <p role="alert">ほかの人が入室中です！</p>
-    <RouterLink to="/">トップに戻る</RouterLink>
-  </main>
+  </XpDialog>
+
   <main v-else ref="player" class="player" aria-label="プレイヤー" @fullscreenchange="syncFullscreen">
     <video ref="video" autoplay muted playsinline aria-label="画面収録映像"></video>
     <DanmakuComment
@@ -108,23 +116,23 @@ function removeComment(id: string) {
       :text="comment.text"
       @end="removeComment(comment.id)"
     />
-    <div class="controls">
-      <button type="button" @click="toggleFullscreen">
-        {{ fullscreen ? '全画面を終了' : '全画面' }}
-      </button>
-      <button type="button" :disabled="selecting" @click="toggleCapture">
-        {{ selecting ? '選択中…' : stream ? '画面収録停止' : '画面収録開始' }}
-      </button>
-    </div>
-    <div v-if="!stream" class="standby">
-      <h1>1F ホール</h1>
-      <p>「画面収録開始」から共有する画面を選んでください。</p>
-      <RouterLink to="/">トップに戻る</RouterLink>
-    </div>
-    <div class="feedback">
-      <p v-if="error" role="alert">{{ error }}</p>
-      <span role="status">コメント配信：{{ connectionStatus }}</span>
-    </div>
+    <XpWindow title="発表場" class="controls" :class="{ sharing: stream }" closable @close="$router.push('/')">
+      <p v-if="!stream">「画面収録開始」から共有する画面を選んでください。</p>
+      <div class="actions">
+        <XpButton @click="toggleFullscreen">
+          {{ fullscreen ? '全画面を終了' : '全画面' }}
+        </XpButton>
+        <XpButton :disabled="selecting" @click="toggleCapture">
+          {{ selecting ? '選択中…' : stream ? '画面収録停止' : '画面収録開始' }}
+        </XpButton>
+      </div>
+      <template #status>
+        <XpStatusBar>コメント配信：{{ connectionStatus }}</XpStatusBar>
+      </template>
+    </XpWindow>
+    <XpDialog v-if="error" title="プレイヤー" @close="error = ''">
+      <p role="alert">{{ error }}</p>
+    </XpDialog>
   </main>
 </template>
 
@@ -133,15 +141,13 @@ function removeComment(id: string) {
   position: fixed;
   inset: 0;
   display: grid;
-  grid-template-rows: auto 1fr;
+  place-items: center;
   overflow: hidden;
   background: var(--player-bg);
-  color: var(--on-action);
 }
 
 video {
   position: absolute;
-  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -149,63 +155,21 @@ video {
 
 .controls {
   z-index: 2;
+  width: min(27rem, 100% - 2 * var(--xp-space));
+
+  &.sharing {
+    --xp-space: 0.5rem;
+    place-self: start end;
+    margin: var(--xp-space);
+    width: fit-content;
+    max-width: calc(100% - 2 * var(--xp-space));
+  }
+}
+
+.actions {
   display: flex;
-  justify-content: space-between;
-  gap: var(--space);
-  padding: 1.25rem clamp(var(--space), 5vw, 2.5rem);
-
-  button {
-    padding: 0.625rem var(--space);
-    border: 0;
-    border-radius: var(--radius);
-    background: var(--player-control);
-    color: var(--on-action);
-    font: inherit;
-    cursor: pointer;
-
-    &:disabled {
-      color: var(--player-muted);
-      cursor: wait;
-    }
-  }
-}
-
-.feedback {
-  position: absolute;
-  bottom: var(--space);
-  right: var(--space);
-  z-index: 2;
-  max-width: calc(100% - 2 * var(--space));
-  box-sizing: border-box;
-  padding: 0.5rem var(--space);
-  background: var(--player-control);
-  border-radius: var(--radius);
-  font-size: 0.875rem;
-  pointer-events: none;
-
-  p {
-    margin: 0 0 0.5rem;
-  }
-}
-
-.standby {
-  z-index: 1;
-  align-self: center;
-  padding: var(--space);
-  text-align: center;
-
-  h1 {
-    margin: 0;
-    font-size: 1.5rem;
-  }
-
-  p {
-    color: var(--player-muted);
-  }
-
-  a {
-    color: inherit;
-    text-underline-offset: 0.2em;
-  }
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
 }
 </style>

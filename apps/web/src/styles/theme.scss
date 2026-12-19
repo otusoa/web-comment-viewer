@@ -1,49 +1,123 @@
 :root {
-  --page-bg: #181818;
-  --player-bg: #222;
-  --player-control: #39414d;
-  --player-muted: #c5cbd4;
-  --danmaku-color: #fff;
-  --danmaku-outline: #000;
+  // 全画面共通の書体と配色
+  --xp-font: Tahoma, "MS PGothic", "Meiryo", sans-serif;
+  --xp-font-size: 14px;
+  --xp-title-font: var(--xp-font);
+  --xp-desktop: #3a6ea5;
+  --xp-accent: #0046d5;
+  --xp-error: #ae1616;
+  --xp-success: #176b21;
+  --xp-space: 1rem;
+  --xp-window-width: 32rem;
+
+  // プレイヤーと弾幕
+  --player-bg: #101010;
+  --danmaku-font: var(--xp-font);
   --danmaku-size: clamp(2rem, 6vw, 4rem);
-  --panel-bg: #fff;
-  --room-bg: #f7fafc;
-  --text: #2d3748;
-  --primary: #226bb3;
-  --accent: #22774e;
-  --error: #b42318;
-  --border: #8592a3;
-  --on-action: #fff;
-  --radius: 0.5rem;
-  --space: 1rem;
-  --panel-padding: clamp(1rem, 5vw, 2rem);
+  --danmaku-color: white;
+  --danmaku-outline: black;
+}
+
+// XP.css が各部品に指定するフォントもここで統一する。
+body,
+.window,
+.status-bar-field,
+button,
+input,
+label,
+textarea,
+select,
+option {
+  font-family: var(--xp-font);
+  font-size: var(--xp-font-size);
 }
 
 body {
   margin: 0;
-  background: var(--page-bg);
-  color: var(--text);
-  font-family: "Noto Sans JP", sans-serif;
+  background: var(--xp-desktop);
+  line-height: 1.5;
 }
 
-.panel {
+.desktop {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
   box-sizing: border-box;
-  width: min(35rem, 100% - 2 * var(--space));
-  margin: 2.5rem auto;
-  padding: var(--panel-padding);
-  background: var(--panel-bg);
-  border-radius: calc(2 * var(--radius));
-  text-align: center;
+  padding: var(--xp-space);
+}
 
-  h1 {
-    margin: 0;
-    font-size: clamp(1.35rem, 5vw, 2rem);
-    font-weight: 800;
+.desktop > .window {
+  width: min(100%, var(--xp-window-width));
+  min-width: 0;
+}
+
+.title-bar {
+  height: auto;
+  min-height: 21px;
+  font-family: var(--xp-title-font);
+  font-size: var(--xp-font-size);
+}
+
+.title-bar-text {
+  overflow-wrap: anywhere;
+}
+
+.title-bar-controls button:focus-visible {
+  outline: 1px dotted white;
+  outline-offset: -3px;
+}
+
+.window-body {
+  margin: var(--xp-space);
+}
+
+.window fieldset {
+  min-width: 0;
+  padding: var(--xp-space);
+  margin: 0;
+}
+
+legend {
+  color: var(--xp-accent);
+}
+
+.window-body button {
+  min-height: 2rem;
+}
+
+button:enabled {
+  cursor: pointer;
+}
+
+.window-body textarea {
+  resize: vertical;
+  line-height: 1.5;
+  padding: 0.5rem;
+}
+
+.window-body :is(textarea, input[type="text"]):focus {
+  outline: 1px solid var(--xp-accent);
+}
+
+.status-bar-field {
+  padding: 0.2rem 0.5rem;
+}
+
+.window-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: var(--xp-space);
+}
+
+@media (pointer: coarse) {
+  .window-body button {
+    min-height: 44px;
   }
 
-  a {
-    color: var(--primary);
-    font-weight: 700;
-    text-underline-offset: 0.2em;
+  input, textarea {
+    font-size: max(16px, var(--xp-font-size));
   }
 }
