@@ -1,15 +1,112 @@
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import type { Comment } from 'shared'
+import DanmakuComment from '../components/DanmakuComment.vue'
+
+const comments = ref<Comment[]>([])
+const player = ref<HTMLElement>()
+const video = ref<HTMLVideoElement>()
+const stream = shallowRef<MediaStream>()
+const selecting = ref(false)
+const fullscreen = ref(false)
+const error = ref('')
+
+function stopCapture() {
+  selecting.value = false
+  for (const track of stream.value?.getTracks() ?? []) {
+    track.removeEventListener('ended', stopCapture)
+    track.stop()
+  }
+  if (video.value) video.value.srcObject = null
+  stream.value = undefined
+}
+
+async function toggleCapture() {
+  if (selecting.value) return
+  error.value = ''
+  if (stream.value) {
+    stopCapture()
+    return
+  }
+  if (!navigator.mediaDevices?.getDisplayMedia) {
+    error.value = '画面共有に対応したブラウザで、HTTPS または localhost から開いてください。'
+    return
+  }
+
+  selecting.value = true
+  try {
+    const capture = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false })
+    // 共有先を選んでいる間にプレイヤーを離れた場合も映像を解放する。
+    if (!selecting.value || !video.value || !capture.active) {
+      for (const track of capture.getTracks()) track.stop()
+      return
+    }
+    stream.value = capture
+    capture.getVideoTracks()[0].addEventListener('ended', stopCapture)
+    video.value.srcObject = capture
+    await video.value.play()
+  } catch (cause) {
+    if (!selecting.value) return
+    stopCapture()
+    error.value = cause instanceof DOMException && cause.name === 'NotAllowedError'
+      ? '画面共有がキャンセルされたか、許可されませんでした。'
+      : '画面収録を開始できませんでした。共有先を選び直してください。'
+  } finally {
+    selecting.value = false
+  }
+}
+
+function syncFullscreen() {
+  fullscreen.value = document.fullscreenElement === player.value
+}
+
+async function toggleFullscreen() {
+  error.value = ''
+  try {
+    if (document.fullscreenElement === player.value) {
+      await document.exitFullscreen()
+    } else {
+      await player.value?.requestFullscreen()
+    }
+  } catch {
+    error.value = '全画面表示を切り替えられませんでした。'
+  }
+}
+
+onMounted(() => window.addEventListener('pagehide', stopCapture))
+onBeforeUnmount(() => {
+  window.removeEventListener('pagehide', stopCapture)
+  stopCapture()
+})
+
+function removeComment(id: string) {
+  comments.value = comments.value.filter(comment => comment.id !== id)
+}
+</script>
+
 <template>
-  <main class="player" aria-label="プレイヤー">
-    <video autoplay muted playsinline aria-label="画面収録映像"></video>
+  <main ref="player" class="player" aria-label="プレイヤー" @fullscreenchange="syncFullscreen">
+    <video ref="video" autoplay muted playsinline aria-label="画面収録映像"></video>
+    <DanmakuComment
+      v-for="comment in comments"
+      :key="comment.id"
+      :text="comment.text"
+      @end="removeComment(comment.id)"
+    />
     <div class="controls">
-      <button type="button" disabled>全画面</button>
-      <button type="button" disabled>画面収録開始</button>
+      <button type="button" @click="toggleFullscreen">
+        {{ fullscreen ? '全画面を終了' : '全画面' }}
+      </button>
+      <button type="button" :disabled="selecting" @click="toggleCapture">
+        {{ selecting ? '選択中…' : stream ? '画面収録停止' : '画面収録開始' }}
+      </button>
     </div>
-    <div class="standby">
+    <div v-if="!stream" class="standby">
       <h1>1F ホール</h1>
-      <p>画面収録と全画面表示は準備中です。</p>
+      <p>「画面収録開始」から共有する画面を選んでください。</p>
       <RouterLink to="/">トップに戻る</RouterLink>
     </div>
+    <p v-if="error" class="error" role="alert">{{ error }}</p>
   </main>
 </template>
 
@@ -44,10 +141,25 @@ video {
     border: 0;
     border-radius: var(--radius);
     background: var(--player-control);
-    color: var(--player-muted);
+    color: var(--on-action);
     font: inherit;
-    cursor: not-allowed;
+    cursor: pointer;
+
+    &:disabled {
+      color: var(--player-muted);
+      cursor: wait;
+    }
   }
+}
+
+.error {
+  position: absolute;
+  bottom: var(--space);
+  justify-self: center;
+  z-index: 2;
+  padding: var(--space);
+  background: var(--player-control);
+  border-radius: var(--radius);
 }
 
 .standby {

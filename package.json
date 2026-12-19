@@ -5,10 +5,10 @@
     "dev": "pnpm -r --parallel run dev",
     "build": "pnpm -r run build",
     "typecheck": "pnpm -r run typecheck",
-    "web:dev": "pnpm --filter web run dev",
+    "web:dev": "pnpm --filter web run dev --host",
     "web:build": "pnpm --filter web run build",
     "web:typecheck": "pnpm --filter web run typecheck",
-    "server:dev": "pnpm --filter server run dev",
+    "server:dev": "pnpm --filter server run dev --host",
     "server:build": "pnpm --filter server run build",
     "server:typecheck": "pnpm --filter server run typecheck",
     "shared:typecheck": "pnpm --filter shared run typecheck"
