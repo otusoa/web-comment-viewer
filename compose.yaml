@@ -3,6 +3,8 @@ services:
     build: .
     environment:
       DATABASE_URL: file:/data/cp-lt.sqlite
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3000}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET}
     volumes:
       - sqlite:/data
     ports:

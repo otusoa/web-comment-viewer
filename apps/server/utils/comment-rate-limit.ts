@@ -4,7 +4,7 @@ import { createError, getRequestHeader, setResponseHeader, type H3Event } from '
 const intervalMs = 1000
 const nextAllowedAt = new Map<string, number>()
 
-function getClientIp(event: H3Event): string {
+export function getClientIp(event: H3Event): string {
   const peer = event.node.req.socket.remoteAddress ?? 'unknown'
   const trustedProxy = process.env.TRUSTED_PROXY_IP
   if (!trustedProxy || !isIP(trustedProxy) || peer !== trustedProxy) {
