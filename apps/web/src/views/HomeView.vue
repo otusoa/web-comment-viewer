@@ -1,7 +1,18 @@
 <script setup lang="ts">
+import { ref } from 'vue'
+import { useRouter } from 'vue-router'
 import XpButton from '../components/xp/XpButton.vue'
+import XpConfirmDialog from '../components/xp/XpConfirmDialog.vue'
 import XpGroupBox from '../components/xp/XpGroupBox.vue'
 import XpWindow from '../components/xp/XpWindow.vue'
+
+const router = useRouter()
+const showEntryConfirm = ref(false)
+
+function enterPlayer() {
+  showEntryConfirm.value = false
+  router.push('/rooms/1/player')
+}
 </script>
 
 <template>
@@ -11,11 +22,11 @@ import XpWindow from '../components/xp/XpWindow.vue'
       <h1 class="title"><i>ようこそ！</i></h1>
       <XpGroupBox legend="参加方法を選んでください">
         <div class="choice">
-          <XpButton @click="$router.push('/rooms/1/player')">登壇者</XpButton>
+          <XpButton @click="showEntryConfirm = true">登壇者</XpButton>
           <span>画面を共有してコメントを表示します。</span>
         </div>
         <div class="choice">
-          <XpButton @click="$router.push('/rooms/1/post')">コメント場</XpButton>
+          <XpButton @click="router.push('/rooms/1/post')">コメント場</XpButton>
           <span>発表を見ながらコメントを送ります。</span>
         </div>
       </XpGroupBox>
@@ -23,6 +34,15 @@ import XpWindow from '../components/xp/XpWindow.vue'
         <RouterLink to="/how">使い方はこちら</RouterLink>
       </div>
     </XpWindow>
+    <XpConfirmDialog
+      v-if="showEntryConfirm"
+      title="発表者入室の確認"
+      confirm-label="入室する"
+      @confirm="enterPlayer"
+      @cancel="showEntryConfirm = false"
+    >
+      <p>発表場に入場しますか？登壇者として参加している人のみお願いします。</p>
+    </XpConfirmDialog>
   </main>
 </template>
 

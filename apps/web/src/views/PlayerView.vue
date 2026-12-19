@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 import type { Comment } from 'shared'
 import DanmakuComment from '../components/DanmakuComment.vue'
 import XpButton from '../components/xp/XpButton.vue'
+import XpConfirmDialog from '../components/xp/XpConfirmDialog.vue'
 import XpDialog from '../components/xp/XpDialog.vue'
 import XpStatusBar from '../components/xp/XpStatusBar.vue'
 import XpWindow from '../components/xp/XpWindow.vue'
@@ -17,6 +19,20 @@ const stream = shallowRef<MediaStream>()
 const selecting = ref(false)
 const fullscreen = ref(false)
 const error = ref('')
+const confirmExit = shallowRef<(leave: boolean) => void>()
+
+onBeforeRouteLeave(() => {
+  if (occupied.value) return true
+  return new Promise<boolean>((resolve) => {
+    confirmExit.value?.(false)
+    confirmExit.value = resolve
+  })
+})
+
+function finishExit(leave: boolean) {
+  confirmExit.value?.(leave)
+  confirmExit.value = undefined
+}
 
 function stopCapture() {
   selecting.value = false
@@ -82,6 +98,7 @@ async function toggleFullscreen() {
 
 watch(occupied, (blocked) => {
   if (blocked) {
+    finishExit(false)
     stopCapture()
     comments.value = []
   }
@@ -89,6 +106,7 @@ watch(occupied, (blocked) => {
 
 onMounted(() => window.addEventListener('pagehide', stopCapture))
 onBeforeUnmount(() => {
+  finishExit(false)
   window.removeEventListener('pagehide', stopCapture)
   stopCapture()
 })
@@ -109,11 +127,9 @@ function removeComment(id: string) {
       @end="removeComment(comment.id)" />
     <XpWindow title="発表場" class="controls" :class="{ sharing: stream }" closable @close="$router.push('/')">
       <template #controls>
-        <XpButton
-          :aria-label="fullscreen ? 'Restore' : 'Maximize'"
-          :title="fullscreen ? '全画面を終了' : '全画面'"
-          @click="toggleFullscreen"
-        />
+        <XpButton :aria-label="fullscreen ? 'Restore' : 'Maximize'" :title="fullscreen ? '全画面を終了' : '全画面'"
+          @click="toggleFullscreen" />
+        <small class="exit">退出する→</small>
       </template>
       <p v-if="!stream">「画面収録開始」から共有する画面を選んでください。</p>
       <div class="actions">
@@ -123,10 +139,6 @@ function removeComment(id: string) {
         <XpButton :disabled="selecting" @click="toggleCapture">
           {{ selecting ? '選択中…' : stream ? '画面収録停止' : '画面収録開始' }}
         </XpButton>
-
-        <XpButton @click="$router.push('/')" aria-label="Close">
-          退出する
-        </XpButton>
       </div>
       <template #status>
         <XpStatusBar>コメント配信：{{ connectionStatus }}</XpStatusBar>
@@ -135,6 +147,16 @@ function removeComment(id: string) {
     <XpDialog v-if="error" title="プレイヤー" @close="error = ''">
       <p role="alert">{{ error }}</p>
     </XpDialog>
+    <XpConfirmDialog
+      v-if="confirmExit"
+      title="退出の確認"
+      confirm-label="退出する"
+      @confirm="finishExit(true)"
+      @cancel="finishExit(false)"
+    >
+      <p>発表場から退出しますか？</p>
+      <p v-if="stream">退出すると画面共有も終了します。</p>
+    </XpConfirmDialog>
   </main>
 </template>
 
@@ -166,6 +188,11 @@ video {
     width: fit-content;
     max-width: calc(100% - 2 * var(--xp-space));
   }
+}
+
+.exit {
+  margin-left: var(--xp-space);
+  color: var(--xp-text-secondary);
 }
 
 .actions {
