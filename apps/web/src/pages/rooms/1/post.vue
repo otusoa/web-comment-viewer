@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
+import { useTimeoutFn } from '@vueuse/core'
 import type { CreateCommentRequest } from 'shared'
 import XpButton from '../../../components/xp/XpButton.vue'
 import XpStatusBar from '../../../components/xp/XpStatusBar.vue'
@@ -11,8 +12,16 @@ const emit = defineEmits<{ reauth: []; closed: [] }>()
 useParticipantSocket(() => emit('reauth'), () => emit('closed'))
 
 const maxLength = 25
+const presets = [
+  '88888888', 'すごい！', 'なるほど！', 'www',
+  'わかる', '勉強になる！', '気になる！', 'がんばれー！',
+] as const
 const text = ref('')
 const sending = ref(false)
+const { isPending: coolingDown, start: startCooldown } = useTimeoutFn(
+  () => undefined, 1000, { immediate: false },
+)
+const sendDisabled = computed(() => sending.value || coolingDown.value)
 const error = ref('')
 const sent = ref(false)
 const length = computed(() => Array.from(text.value).length)
@@ -40,12 +49,12 @@ onBeforeUnmount(() => {
   }
 })
 
-async function submit() {
-  if (sending.value || !text.value || validationError.value) return
+async function submit(preset?: typeof presets[number]) {
+  if (sendDisabled.value || (!preset && (!text.value || validationError.value))) return
 
   clearFeedback()
   sending.value = true
-  const body: CreateCommentRequest = { text: text.value }
+  const body: CreateCommentRequest = { text: preset ?? text.value }
   try {
     const response = await fetch('/api/comments', {
       method: 'POST',
@@ -55,11 +64,13 @@ async function submit() {
     if (response.status === 403) {
       emit('reauth')
     } else if (response.status === 429) {
+      startCooldown()
       error.value = '1秒待ってから再度送信してください。'
     } else if (!response.ok) {
       error.value = '送信できませんでした。時間をおいて再度お試しください。'
     } else {
-      text.value = ''
+      startCooldown()
+      if (!preset) text.value = ''
       sent.value = true
       sentTimer = setTimeout(() => {
         sent.value = false
@@ -78,19 +89,26 @@ async function submit() {
   <main class="desktop">
     <XpWindow title="コメント投稿" closable @close="$router.push('/')">
       <XpButton @click="$router.push('/')">トップに戻る</XpButton>
-      <form @submit.prevent="submit">
+      <form @submit.prevent="submit()">
         <XpTextBox v-model="text" label="コメント" multiline rows="4" required aria-describedby="count feedback"
           :aria-invalid="Boolean(validationError)" :readonly="sending" @input="clearFeedback" />
         <div class="window-actions">
-          <XpButton type="submit" :disabled="sending || !text || Boolean(validationError)">
-            {{ sending ? '送信中…' : '送信' }}
+          <XpButton type="submit" :disabled="sendDisabled || !text || Boolean(validationError)">
+            送信
           </XpButton>
         </div>
       </form>
+      <fieldset class="presets">
+        <legend>定型文（押すとすぐに送信）</legend>
+        <XpButton v-for="preset in presets" :key="preset" :disabled="sendDisabled" @click="submit(preset)">
+          {{ preset }}
+        </XpButton>
+      </fieldset>
       <template #status>
         <XpStatusBar>
-          <span id="feedback" :class="{ invalid: validationError || error, success: sent }">
-            {{ validationError || error || (sent ? '送信完了！' : '') }}
+          <span id="feedback" role="status"
+            :class="{ invalid: error || (!sending && !sent && validationError), success: sent }">
+            {{ sending ? '送信中…' : error || (sent ? '送信完了！' : validationError) }}
           </span>
           <template #detail>
             <span id="count">{{ length }} / {{ maxLength }}文字</span>
@@ -102,6 +120,17 @@ async function submit() {
 </template>
 
 <style scoped>
+.presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.presets button {
+  min-height: 40px;
+}
+
 .invalid {
   color: var(--xp-error);
 }
