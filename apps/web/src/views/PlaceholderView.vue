@@ -9,6 +9,7 @@ defineProps<{ title: string }>()
   <main class="desktop">
     <XpWindow :title="title" closable @close="$router.push('/')">
       <p>このページは準備中です。</p>
+      <img src="" alt="">
       <div class="window-actions">
         <XpButton @click="$router.push('/')">トップに戻る</XpButton>
       </div>

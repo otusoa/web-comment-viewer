@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import type { CreateCommentRequest } from 'shared'
 import XpButton from '../../../components/xp/XpButton.vue'
 import XpStatusBar from '../../../components/xp/XpStatusBar.vue'
@@ -22,10 +22,23 @@ const validationError = computed(() => {
   return ''
 })
 
+let sentTimer: ReturnType<typeof setTimeout> | undefined
+
 function clearFeedback() {
   error.value = ''
   sent.value = false
+  if (sentTimer) {
+    clearTimeout(sentTimer)
+    sentTimer = undefined
+  }
 }
+
+onBeforeUnmount(() => {
+  if (sentTimer) {
+    clearTimeout(sentTimer)
+    sentTimer = undefined
+  }
+})
 
 async function submit() {
   if (sending.value || !text.value || validationError.value) return
@@ -48,6 +61,10 @@ async function submit() {
     } else {
       text.value = ''
       sent.value = true
+      sentTimer = setTimeout(() => {
+        sent.value = false
+        sentTimer = undefined
+      }, 3000)
     }
   } catch {
     error.value = '接続を確認してから再度送信してください。'
@@ -60,6 +77,7 @@ async function submit() {
 <template>
   <main class="desktop">
     <XpWindow title="コメント投稿" closable @close="$router.push('/')">
+      <XpButton @click="$router.push('/')">トップに戻る</XpButton>
       <form @submit.prevent="submit">
         <XpTextBox v-model="text" label="コメント" multiline rows="4" required aria-describedby="count feedback"
           :aria-invalid="Boolean(validationError)" :readonly="sending" @input="clearFeedback" />
@@ -67,7 +85,6 @@ async function submit() {
           <XpButton type="submit" :disabled="sending || !text || Boolean(validationError)">
             {{ sending ? '送信中…' : '送信' }}
           </XpButton>
-          <XpButton @click="$router.push('/')">トップに戻る</XpButton>
         </div>
       </form>
       <template #status>

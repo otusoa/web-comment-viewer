@@ -33,8 +33,13 @@ function enterPlayer() {
   <div class="home">
     <main class="desktop">
       <XpWindow title="発表場">
-        <p class="subtitle">プログラミング部</p>
-        <h1 class="title"><i>ようこそ！</i></h1>
+        <div class="kv">
+          <div>
+            <p class="subtitle">プログラミング部</p>
+            <h1 class="title"><i>ようこそ！</i></h1>
+          </div>
+          <img src="/favicon.svg" width="100" height="100" alt="イメージキャラクター" />
+        </div>
         <XpGroupBox legend="参加方法を選んでください">
           <div class="choice">
             <XpButton :disabled="!isOpen" @click="showEntryConfirm = true">登壇者</XpButton>
@@ -49,13 +54,8 @@ function enterPlayer() {
           <XpStatusBar>{{ statusText }}</XpStatusBar>
         </template>
       </XpWindow>
-      <XpConfirmDialog
-        v-if="showEntryConfirm"
-        title="発表者入室の確認"
-        confirm-label="入室する"
-        @confirm="enterPlayer"
-        @cancel="showEntryConfirm = false"
-      >
+      <XpConfirmDialog v-if="showEntryConfirm" title="発表者入室の確認" confirm-label="入室する" @confirm="enterPlayer"
+        @cancel="showEntryConfirm = false">
         <p>発表場に入場しますか？登壇者として参加している人のみお願いします。</p>
       </XpConfirmDialog>
     </main>
@@ -64,6 +64,14 @@ function enterPlayer() {
 </template>
 
 <style scoped lang="scss">
+.kv {
+  display: flex;
+  justify-items: center;
+  gap: var(--xp-space);
+  margin: var(--xp-space);
+  justify-content: space-between;
+}
+
 .home {
   display: grid;
   grid-template-rows: 1fr auto;
