@@ -8,11 +8,11 @@ const blockMs = 5 * 60 * 1000
 
 export function verifyPin(
   db: ReturnType<typeof openDatabase>,
-  browserId: string,
+  key: string,
   input: string | undefined,
   reveal: () => string,
 ) {
-  const browserIdHash = createHash('sha256').update(browserId).digest('hex')
+  const browserIdHash = createHash('sha256').update(key).digest('hex')
   return db.transaction(tx => {
     const now = Date.now()
     const match = eq(pinAttempt.browserIdHash, browserIdHash)

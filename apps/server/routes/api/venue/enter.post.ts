@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { getRateLimitKey } from '../../../utils/comment-rate-limit'
 import { defineHandler, getCookie, readValidatedBody, setCookie } from 'h3'
 import { z } from 'zod'
 import type { VenueEntryResult } from 'shared'
@@ -42,7 +43,7 @@ export default defineHandler(async (event): Promise<VenueEntryResult> => {
       path: '/api/venue',
     })
   }
-  const result = venue.verifyPin(browserId, pin)
+  const result = venue.verifyPin(getRateLimitKey(event, browserId), pin)
   if (result.code === 'PIN_BLOCKED') {
     event.res.status = 429
     event.res.headers.set('retry-after', String(result.retryAfter))

@@ -20,8 +20,8 @@ export default defineHandler(async (event) => {
   }
   const body = await readValidatedBody(event, createCommentSchema.parse)
   // 本文の受信中に開催終了や PIN 再生成で失効していないか、保存直前に再確認する。
-  requireVenueSession(event)
-  enforceCommentRateLimit(event)
+  const session = requireVenueSession(event)
+  enforceCommentRateLimit(event, session.id)
   const comment = addComment(body.text)
   broadcastComment(comment)
   event.res.status = 201

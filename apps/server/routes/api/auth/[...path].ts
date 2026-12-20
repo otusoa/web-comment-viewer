@@ -26,7 +26,8 @@ export default defineHandler(async (event) => {
     await verifyTurnstile(event, 'admin_login')
     request.headers.delete('x-turnstile-token')
   }
-  request.headers.set('x-client-ip', getClientIp(event))
+  // 共有シークレットの検証結果で上書きし、未検証の転送元を認証に渡さない。
+  request.headers.set('cf-connecting-ip', getClientIp(event))
   const response = await auth.handler(request)
   if (url.pathname === '/api/auth/sign-out') await recheckAdmins()
   response.headers.set('cache-control', 'no-store')

@@ -92,7 +92,7 @@ export function createVenueService(db: Database) {
     settings: () => settings(getVenue(db)),
     update: (input: UpdateVenueRequest) => change(input),
     regenerate: (revision: number) => change({ revision }, true),
-    verifyPin: (browserId: string, input?: string) => verifyPin(db, browserId, input, () => reveal().pin),
+    verifyPin: (key: string, input?: string) => verifyPin(db, key, input, () => reveal().pin),
     reveal,
   }
 }

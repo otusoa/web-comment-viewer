@@ -112,8 +112,8 @@ Windows以外ではファイルの区切りに `:` を使います。`docker com
 
 | 項目 | 動作 |
 | --- | --- |
-| コメント | 最大25文字。空白のみは不可。同一IPから1秒に1件まで |
-| PIN | ブラウザ単位で5回失敗すると5分間制限。再生成・認証の再有効化で既存の入場権限が失効 |
+| コメント | 最大25文字。空白のみは不可。IPと入場セッションの組み合わせごとに1秒に1件まで |
+| PIN | IPとブラウザCookieの組み合わせごとに5回失敗すると5分間制限。再生成・認証の再有効化で既存の入場権限が失効 |
 | 登壇枠 | 通信切断時は3秒間隔で再接続。復帰猶予は最長30秒。明示退出・強制退室時は即時解放 |
 | SQLite | 開催設定、暗号化したPIN、認証・入場セッション、PIN試行状態を保存 |
 | メモリ | 最新100件のコメント、接続、登壇枠を保持。サーバー再起動時に消えるため、単一インスタンスで運用 |
@@ -168,7 +168,19 @@ Composeはルートの `.env` を読み、[compose.yaml](compose.yaml) の `envi
 | `ADMIN_SESSION_EXPIRES_IN` | 管理セッションの有効期間。既定43200秒 |
 | `ADMIN_SESSION_UPDATE_AGE` | セッション更新間隔。既定3600秒。有効期間より短く設定 |
 | `DATABASE_URL` | ローカルのSQLite接続先。相対パスは `apps/server` が基準。Composeでは固定 |
-| `LOG_LEVEL` / `TRUSTED_PROXY_IP` | Pinoのログレベルと、転送元IPを信頼する直前のプロキシのIP。Composeで使う場合は `environment` に追加 |
+| `LOG_LEVEL` | Pinoのログレベル。Composeで使う場合は `environment` に追加 |
+| `CLOUDFLARE_ORIGIN_SECRET` | Cloudflare と共有するサーバー専用の秘密値（任意） |
+
+## Cloudflare と Railway での接続元 IP 判定
+
+1. Railway の `BETTER_AUTH_URL` を公開 URL（例 `https://lt.example.com`）に合わせ、Cloudflare で対象ドメインのプロキシを有効にする。
+2. `openssl rand -hex 32` などで環境ごとに秘密値を生成し、Railway のサーバー変数 `CLOUDFLARE_ORIGIN_SECRET` に保存する。ブラウザ用の変数やログには含めない。
+3. Cloudflare の [Request Header Transform Rules](https://developers.cloudflare.com/rules/transform/request-header-modification/) で対象ホストだけに適用するルールを作る。例は `(http.host eq "lt.example.com")`。リクエストの `X-Origin-Secret` を **Set static** で同じ秘密値に上書きする。変更時は両方を更新する。
+4. 公開 URL で管理者ログインとコメント投稿を確認する。同じ Wi-Fi で別々に入場した端末が同時に投稿でき、同じ IP で入場 Cookie を共有するタブから 1 秒未満に再投稿すると HTTP 429 になることを確認する。管理者ログインの制限は IP 単位のまま。
+
+投稿制限と認証では、秘密値が設定済みでヘッダーと一致した場合に限り、[CF-Connecting-IP](https://developers.cloudflare.com/fundamentals/reference/http-headers/#cf-connecting-ip) の単一の IPv4 または IPv6 を使う。未設定・不一致・ヘッダー欠落・不正な IP の場合は Nitro への直接の接続元を使う。ローカルと LAN では空欄でよい。
+
+従来の `TRUSTED_PROXY_IP` と `TRUST_CF_CONNECTING_IP` は廃止。転送元の判定に `X-Forwarded-For` は使わない。直接アクセスは遮断されないため、不要な Railway 公開ドメインは削除する。設定が一致しないと複数の利用者が同じプロキシ IP として制限されることがある。
 
 ## トラブルシューティング
 

@@ -46,6 +46,7 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
       ...process.env, NODE_ENV: 'production', HOST: '127.0.0.1', PORT: String(address.port),
       TURNSTILE_ENABLED: String(enabled), TURNSTILE_SITE_KEY: 'site', TURNSTILE_SECRET_KEY: 'secret',
       ADMIN_USERNAME: 'tester', ADMIN_PASSWORD: password,
+      CLOUDFLARE_ORIGIN_SECRET: 'test-origin',
       DATABASE_URL: 'file:' + join(dir.path, 'test.sqlite'),
       BETTER_AUTH_URL: origin, BETTER_AUTH_SECRET: randomBytes(32).toString('hex'),
       VENUE_ENCRYPTION_KEY: randomBytes(32).toString('hex'),
@@ -139,7 +140,18 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   assert.ok(retryAfter > 0 && retryAfter <= 300)
   assert.deepEqual(await reload.json(), { code: 'PIN_BLOCKED', retryAfter })
   await request(enter, browser, { pin }, 429)
+  // 同じブラウザでも検証済みの接続元が変われば別枠。未検証のヘッダーは無視する。
+  async function pinStatus(secret: string) {
+    const response = await fetch(origin + '/api/venue/session', {
+      headers: { cookie: browser, 'x-origin-secret': secret, 'cf-connecting-ip': '192.0.2.5' },
+    })
+    assert.equal(response.status, 200)
+    return (await response.json() as { retryAfter?: number }).retryAfter
+  }
+  assert.ok(await pinStatus('invalid'))
+  assert.equal(await pinStatus('test-origin'), undefined)
   const participant = cookieOf(await request(enter, '', { pin }), 'cp_lt_venue=')
+  const otherParticipant = cookieOf(await request(enter, '', { pin }), 'cp_lt_venue=')
   await request(enter, participant, {}, 200, '')
   const first = presenter(participant)
   const accepted = JSON.parse((await waitFor(first, 'message')).data)
@@ -151,7 +163,9 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   const posted = await request(comments, participant, { text: '😀'.repeat(25) }, 201)
   const saved = await posted.json()
   assert.deepEqual(JSON.parse((await received).data).comment, saved)
+  const other = await request(comments, otherParticipant, { text: '同じIPの別端末' }, 201)
   await request(comments, participant, { text: '連投' }, 429)
+  await request(comments, otherParticipant, { text: '連投' }, 429)
   first.close(3001)
   await waitFor(first, 'close')
   const resumed = presenter(participant, accepted.token)
@@ -168,7 +182,7 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   await request(venue, admin, { revision: 2, pinEnabled: false })
   if (enabled) await request(enter, '', {}, 403, '')
   const freeEntry = cookieOf(await request(enter, '', {}), 'cp_lt_venue=')
-  assert.deepEqual(await (await request(comments, freeEntry)).json(), [saved])
+  assert.deepEqual(await (await request(comments, freeEntry)).json(), [saved, await other.json()])
   await request(venue, admin, { revision: 3, pinEnabled: true })
   await request(comments, freeEntry, undefined, 403)
   await request(venue, admin, { revision: 4, isOpen: false, pinEnabled: false })

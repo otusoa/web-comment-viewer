@@ -42,7 +42,7 @@ export function createAuth(db: ReturnType<typeof openDatabase>) {
       cookieCache: { enabled: false },
     },
     advanced: {
-      ipAddress: { ipAddressHeaders: ['x-client-ip'] },
+      ipAddress: { ipAddressHeaders: ['cf-connecting-ip', 'x-forwarded-for'] },
       useSecureCookies: env.data.BETTER_AUTH_URL.startsWith('https:'),
       defaultCookieAttributes: { httpOnly: true, sameSite: 'lax' },
     },
