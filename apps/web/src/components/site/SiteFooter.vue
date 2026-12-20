@@ -4,6 +4,8 @@
       <RouterLink to="/pub/license">ライセンス</RouterLink>
       <RouterLink to="/pub/how">使い方・アプリ詳細</RouterLink>
       <RouterLink to="/admin">管理者ログイン</RouterLink>
+      <a href="https://outline-wiki.pitamai.com/s/61d33545-e7d8-4a2f-9607-4a5b3e6e9660" target="_blank"
+        rel="noopener noreferrer">プライバシーポリシー</a>
     </nav>
   </footer>
 </template>
