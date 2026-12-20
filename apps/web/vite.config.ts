@@ -1,10 +1,24 @@
 import vue from '@vitejs/plugin-vue'
+import VueRouter from 'vue-router/vite'
 import { defineConfig } from 'vite'
 import app from '../../package.json' with { type: 'json' }
+
+const entryPaths = new Set<string>()
 
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(app.version) },
   plugins: [
+    VueRouter({
+      caseSensitive: false,
+      dts: 'src/typed-router.d.ts',
+      beforeWriteFiles(root) {
+        entryPaths.clear()
+        for (const route of root) {
+          const path = route.fullPath.replace(/^\/|\/$/g, '')
+          if (path && !route.isPassThrough && !path.includes(':')) entryPaths.add(path)
+        }
+      },
+    }),
     vue(),
     {
       name: 'spa-entry-pages',
@@ -14,7 +28,7 @@ export default defineConfig({
         const entry = bundle['index.html']
         if (entry?.type !== 'asset') this.error('画面のHTMLを生成できませんでした')
         // Vue Router の画面だけに入口を用意し、API と WebSocket は Nitro に任せる。
-        for (const path of ['admin', 'admin/login', 'rooms/1', 'rooms/1/player', 'rooms/1/post', 'how', 'license']) {
+        for (const path of entryPaths) {
           this.emitFile({ type: 'asset', fileName: `${path}/index.html`, source: entry.source })
         }
       },

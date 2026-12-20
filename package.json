@@ -2,7 +2,7 @@
   "name": "cp-lt",
   "version": "1.0.0",
   "scripts": {
-    "dev": "pnpm -r --parallel run dev",
+    "dev": "pnpm -r --parallel run dev --host",
     "build": "pnpm web:build && pnpm server:build",
     "typecheck": "pnpm -r run typecheck && tsc -p tests",
     "web:dev": "pnpm --filter web run dev --host",

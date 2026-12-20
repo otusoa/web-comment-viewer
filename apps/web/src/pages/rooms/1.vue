@@ -2,10 +2,10 @@
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { VenueEntryResult, VenueSessionStatus } from 'shared'
-import XpButton from '../components/xp/XpButton.vue'
-import XpDialog from '../components/xp/XpDialog.vue'
-import XpWindow from '../components/xp/XpWindow.vue'
-import VenuePinDialog from '../components/VenuePinDialog.vue'
+import XpButton from '../../components/xp/XpButton.vue'
+import XpDialog from '../../components/xp/XpDialog.vue'
+import XpWindow from '../../components/xp/XpWindow.vue'
+import VenuePinDialog from '../../components/VenuePinDialog.vue'
 
 const route = useRoute()
 const router = useRouter()

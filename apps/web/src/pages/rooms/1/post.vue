@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { CreateCommentRequest } from 'shared'
-import XpButton from '../components/xp/XpButton.vue'
-import XpStatusBar from '../components/xp/XpStatusBar.vue'
-import XpTextBox from '../components/xp/XpTextBox.vue'
-import XpWindow from '../components/xp/XpWindow.vue'
-import { useParticipantSocket } from '../composables/useParticipantSocket'
+import XpButton from '../../../components/xp/XpButton.vue'
+import XpStatusBar from '../../../components/xp/XpStatusBar.vue'
+import XpTextBox from '../../../components/xp/XpTextBox.vue'
+import XpWindow from '../../../components/xp/XpWindow.vue'
+import { useParticipantSocket } from '../../../composables/useParticipantSocket'
 
 const emit = defineEmits<{ reauth: []; closed: [] }>()
 useParticipantSocket(() => emit('reauth'), () => emit('closed'))

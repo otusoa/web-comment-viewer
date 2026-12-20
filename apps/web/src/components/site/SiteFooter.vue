@@ -1,8 +1,8 @@
 <template>
   <footer class="taskbar">
     <nav aria-label="フッター">
-      <RouterLink to="/license">ライセンス</RouterLink>
-      <RouterLink to="/how">使い方</RouterLink>
+      <RouterLink to="/pub/license">ライセンス</RouterLink>
+      <RouterLink to="/pub/how">使い方</RouterLink>
       <RouterLink to="/admin">管理者ログイン</RouterLink>
     </nav>
   </footer>

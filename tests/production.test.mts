@@ -70,7 +70,7 @@ test('本番の画面配信・入場・登壇・コメント・権限失効', { 
     return socket
   }
 
-  for (const path of ['/', '/rooms/1/player', '/rooms/1/post', '/admin/login']) {
+  for (const path of ['/', '/rooms/1', '/rooms/1/player', '/rooms/1/post', '/admin', '/admin/login', '/pub/how', '/pub/license']) {
     assert.match(await (await request(path)).text(), /id="app"/)
   }
   await request('/api/missing', '', undefined, 404)

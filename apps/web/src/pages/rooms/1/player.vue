@@ -2,13 +2,13 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import type { Comment } from 'shared'
-import DanmakuComment from '../components/DanmakuComment.vue'
-import XpButton from '../components/xp/XpButton.vue'
-import XpConfirmDialog from '../components/xp/XpConfirmDialog.vue'
-import XpDialog from '../components/xp/XpDialog.vue'
-import XpStatusBar from '../components/xp/XpStatusBar.vue'
-import XpWindow from '../components/xp/XpWindow.vue'
-import { useCommentSocket } from '../composables/useCommentSocket'
+import DanmakuComment from '../../../components/DanmakuComment.vue'
+import XpButton from '../../../components/xp/XpButton.vue'
+import XpConfirmDialog from '../../../components/xp/XpConfirmDialog.vue'
+import XpDialog from '../../../components/xp/XpDialog.vue'
+import XpStatusBar from '../../../components/xp/XpStatusBar.vue'
+import XpWindow from '../../../components/xp/XpWindow.vue'
+import { useCommentSocket } from '../../../composables/useCommentSocket'
 
 const comments = ref<Comment[]>([])
 const emit = defineEmits<{ reauth: []; closed: []; kicked: [] }>()
