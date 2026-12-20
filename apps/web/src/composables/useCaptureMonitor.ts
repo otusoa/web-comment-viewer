@@ -3,7 +3,7 @@ import { ref, watch, type Ref } from 'vue'
 const stallMs = 10_000
 const muteMs = 3_000
 
-export function useCaptureMonitor(stream: Ref<MediaStream | undefined>, video: Ref<HTMLVideoElement | undefined>) {
+export function useCaptureMonitor(stream: Ref<MediaStream | undefined>, video: Ref<HTMLVideoElement | undefined>, onEnded: () => void) {
   const warning = ref('')
 
   watch(stream, (capture, _, cleanup) => {
@@ -36,7 +36,10 @@ export function useCaptureMonitor(stream: Ref<MediaStream | undefined>, video: R
     }
 
     if (typeof element.requestVideoFrameCallback === 'function') frame()
-    track.addEventListener('ended', ended, options)
+    track.addEventListener('ended', () => {
+      onEnded()
+      ended()
+    }, options)
     capture.addEventListener('inactive', ended, options)
     track.addEventListener('mute', () => { mutedAt = performance.now() }, options)
     track.addEventListener('unmute', () => {

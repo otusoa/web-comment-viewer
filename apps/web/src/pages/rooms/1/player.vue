@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { useDraggable, useElementSize, useWindowSize } from '@vueuse/core'
 import type { Comment } from 'shared'
@@ -10,7 +10,8 @@ import XpDialog from '../../../components/xp/XpDialog.vue'
 import XpStatusBar from '../../../components/xp/XpStatusBar.vue'
 import XpWindow from '../../../components/xp/XpWindow.vue'
 import { useCommentSocket } from '../../../composables/useCommentSocket'
-import { useCaptureMonitor } from '../../../composables/useCaptureMonitor'
+import { useScreenCapture } from '../../../composables/useScreenCapture'
+import CaptureSettingsDialog from '../../../components/CaptureSettingsDialog.vue'
 
 const comments = ref<Comment[]>([])
 const emit = defineEmits<{ reauth: []; closed: []; kicked: [] }>()
@@ -21,19 +22,16 @@ const deniedReason = computed(() => {
   return ''
 })
 const player = ref<HTMLElement>()
-const video = ref<HTMLVideoElement>()
-const stream = shallowRef<MediaStream>()
-const selecting = ref(false)
+const capture = useScreenCapture()
+const { stream, video, selecting, error, captureWarning, startCapture, stopCapture } = capture
 const fullscreen = ref(false)
-const error = ref('')
 const controls = ref<InstanceType<typeof XpWindow>>()
 const panel = computed<HTMLElement | undefined>(() => controls.value?.$el)
 const minimized = ref(false)
-const captureWarning = useCaptureMonitor(stream, video)
 watch(captureWarning, message => {
   if (message) minimized.value = false
 })
-let requestId = 0
+
 const moved = ref(false)
 const viewport = useWindowSize()
 const size = useElementSize(panel, undefined, { box: 'border-box' })
@@ -73,52 +71,12 @@ function finishExit(leave: boolean) {
   confirmExit.value = undefined
 }
 
-function stopCapture() {
-  requestId++
-  captureWarning.value = ''
-  minimized.value = false
-  moved.value = false
-  selecting.value = false
-  if (video.value) video.value.srcObject = null
-  stream.value = undefined
-}
-
-async function startCapture() {
-  if (selecting.value) return
-  error.value = ''
-  if (!navigator.mediaDevices?.getDisplayMedia) {
-    error.value = '画面共有に対応したブラウザで、HTTPS または localhost から開いてください。'
-    return
+watch(stream, current => {
+  if (!current) {
+    minimized.value = false
+    moved.value = false
   }
-
-  selecting.value = true
-  const id = ++requestId
-  try {
-    const capture = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false })
-    // 共有先を選んでいる間に登壇者を離れた場合も映像を解放する。
-    if (id !== requestId || !video.value || !capture.active || !capture.getVideoTracks().length) {
-      for (const track of capture.getTracks()) track.stop()
-      if (id === requestId) captureWarning.value = '共有元を利用できません。'
-      return
-    }
-    stream.value = capture
-    video.value.srcObject = capture
-    void video.value.play().catch(() => {
-      if (stream.value === capture) {
-        stream.value = undefined
-        if (video.value) video.value.srcObject = null
-        captureWarning.value = '映像を再生できません。'
-      }
-    })
-  } catch (cause) {
-    if (id !== requestId) return
-    error.value = cause instanceof DOMException && cause.name === 'NotAllowedError'
-      ? '画面共有がキャンセルされたか、許可されませんでした。'
-      : '画面収録を開始できませんでした。共有先を選び直してください。'
-  } finally {
-    if (id === requestId) selecting.value = false
-  }
-}
+})
 
 function syncFullscreen() {
   fullscreen.value = document.fullscreenElement === player.value
@@ -157,11 +115,7 @@ watch(connectionStatus, value => {
   if (value === '強制退室') emit('kicked')
 }, { flush: 'sync' })
 
-onMounted(() => window.addEventListener('pagehide', stopCapture))
-onBeforeUnmount(() => {
-  window.removeEventListener('pagehide', stopCapture)
-  endPresentation()
-})
+onBeforeUnmount(endPresentation)
 
 function removeComment(id: string) {
   comments.value = comments.value.filter(comment => comment.id !== id)
@@ -205,6 +159,7 @@ function removeComment(id: string) {
         <p>なお、<a href="#" @click.prevent="minimized = !minimized">最小化ボタンで最小化し、発表することをおすすめします</a>。</p>
       </template>
       <div class="actions">
+        <CaptureSettingsDialog :capture="capture" />
         <XpButton @click="toggleFullscreen">
           {{ fullscreen ? '全画面を終了' : '全画面' }}
         </XpButton>

@@ -18,7 +18,7 @@ export function turnstileConfig(env = process.env) {
   return { siteKey, secret, testing: development && testKey.test(siteKey) && testKey.test(secret) }
 }
 
-export async function verifyTurnstile(event: H3Event, action: 'room_entry' | 'admin_login') {
+export async function verifyTurnstile(event: H3Event, action: 'room_entry' | 'admin_login' | 'capture_test') {
   const config = turnstileConfig()
   if (!config) return
   const origin = event.req.headers.get('origin')

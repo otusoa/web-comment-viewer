@@ -1,0 +1,70 @@
+import { computed, ref, watch } from 'vue'
+import { qualities, surfaces } from './useCaptureSettings'
+import type { useScreenCapture } from './useScreenCapture'
+
+function environment() {
+  const ua = navigator.userAgent
+  const os = ua.match(/(?:Windows NT|Android|Mac OS X|iPhone OS) [\d._]+|Linux|CrOS [\w_]+ [\d.]+/)?.[0]
+  const browser = ua.match(/(?:Edg|OPR|Firefox|CriOS|FxiOS)\/[\d.]+/)?.[0]
+    ?? ua.match(/Chrome\/[\d.]+/)?.[0] ?? ua.match(/Version\/([\d.]+).*Safari/)?.[1]?.replace(/^/, 'Safari/')
+  return { OS: os ?? '不明', ブラウザ: browser ?? '不明' }
+}
+
+export function useCaptureDiagnostics({ stream, applied, lockStatus, endedCount }: ReturnType<typeof useScreenCapture>) {
+  const platform = environment()
+  const seconds = ref(0)
+  const mutes = ref(0)
+  const state = ref('未開始')
+  const source = ref<MediaTrackSettings>({})
+  let started = 0
+  let elapsed = 0
+  let previous: MediaStreamTrack | undefined
+
+  watch(stream, (capture, _, cleanup) => {
+    const now = performance.now()
+    if (previous) {
+      elapsed += now - started
+      seconds.value = Math.floor(elapsed / 1000)
+      state.value = 'ended'
+    }
+    previous = capture?.getVideoTracks()[0]
+    const track = previous
+    if (!track) return
+    started = now
+    function update() {
+      source.value = track!.getSettings()
+      state.value = track!.readyState + (track!.muted ? '（ミュート）' : '（非ミュート）')
+      seconds.value = Math.floor((elapsed + performance.now() - started) / 1000)
+    }
+    const events = new AbortController()
+    const options = { signal: events.signal }
+    track.addEventListener('mute', () => { mutes.value++; update() }, options)
+    track.addEventListener('unmute', update, options)
+    update()
+    const timer = window.setInterval(update, 1000)
+    cleanup(() => {
+      events.abort()
+      window.clearInterval(timer)
+    })
+  }, { flush: 'sync' })
+
+  const rows = computed(() => {
+    const { displaySurface, width, height, frameRate } = source.value
+    const fps = qualities[applied.value.quality].fps
+    const duration = [Math.floor(seconds.value / 3600), Math.floor(seconds.value / 60) % 60, seconds.value % 60]
+    return {
+      ...platform,
+      共有対象: displaySurface && Object.hasOwn(surfaces, displaySurface) ? surfaces[displaySurface as keyof typeof surfaces] : '不明',
+      解像度: width && height ? width + ' × ' + height : '不明',
+      'FPS上限': state.value === '未開始' ? '未開始' : fps || '指定なし',
+      'トラック設定FPS': frameRate ?? '不明',
+      'Wake Lock': lockStatus.value,
+      経過時間: duration.map(n => String(n).padStart(2, '0')).join(':'),
+      映像トラック: state.value,
+      ミュート発生回数: mutes.value,
+      意図しない終了回数: endedCount.value,
+    }
+  })
+  const markdown = computed(() => Object.entries(rows.value).map(([key, value]) => '- ' + key + '：' + value).join('\n'))
+  return { rows, markdown }
+}

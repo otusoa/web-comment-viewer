@@ -3,7 +3,7 @@ import { useTurnstile } from '../composables/useTurnstile'
 import XpStatusBar from './xp/XpStatusBar.vue'
 import XpButton from './xp/XpButton.vue'
 
-const props = defineProps<{ action: 'admin_login' | 'room_entry' }>()
+const props = defineProps<{ action: 'admin_login' | 'room_entry' | 'capture_test' }>()
 const emit = defineEmits<{ token: [value: string | null] }>()
 const { element, message, failed, retry } = useTurnstile(props.action, token => emit('token', token))
 </script>
