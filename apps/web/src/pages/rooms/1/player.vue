@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
+import { useDraggable, useElementSize, useWindowSize } from '@vueuse/core'
 import type { Comment } from 'shared'
 import DanmakuComment from '../../../components/DanmakuComment.vue'
 import XpButton from '../../../components/xp/XpButton.vue'
@@ -24,6 +25,33 @@ const stream = shallowRef<MediaStream>()
 const selecting = ref(false)
 const fullscreen = ref(false)
 const error = ref('')
+const controls = ref<InstanceType<typeof XpWindow>>()
+const panel = computed<HTMLElement | undefined>(() => controls.value?.$el)
+const minimized = ref(false)
+const moved = ref(false)
+const viewport = useWindowSize()
+const size = useElementSize(panel, undefined, { box: 'border-box' })
+const { x, y } = useDraggable(panel, {
+  handle: () => panel.value?.querySelector<HTMLElement>('.title-bar'),
+  preventDefault: true,
+  onStart(_, event) {
+    if ((event.target as Element).closest('button')) return false
+    panel.value?.setPointerCapture(event.pointerId)
+  },
+  onMove() {
+    moved.value = true
+  },
+})
+
+// 全画面の解除や最小化からの復帰時にも、操作パネルを画面内に収める。
+const panelStyle = computed(() => {
+  if (!moved.value) return
+  return {
+    left: Math.max(0, Math.min(x.value, viewport.width.value - size.width.value)) + 'px',
+    top: Math.max(0, Math.min(y.value, viewport.height.value - size.height.value)) + 'px',
+  }
+})
+
 const confirmExit = shallowRef<(leave: boolean) => void>()
 
 onBeforeRouteLeave(() => {
@@ -40,6 +68,8 @@ function finishExit(leave: boolean) {
 }
 
 function stopCapture() {
+  minimized.value = false
+  moved.value = false
   selecting.value = false
   for (const track of stream.value?.getTracks() ?? []) {
     track.removeEventListener('ended', stopCapture)
@@ -150,16 +180,21 @@ function removeComment(id: string) {
   </main>
 
   <main v-else ref="player" class="player" aria-label="登壇者" @fullscreenchange="syncFullscreen">
-    <video ref="video" autoplay muted playsinline aria-label="画面収録映像"></video>
+    <video ref="video" autoplay muted playsinline aria-label="画面収録映像" @dblclick="toggleFullscreen"></video>
     <DanmakuComment v-for="comment in comments" :key="comment.id" :text="comment.text"
       @end="removeComment(comment.id)" />
-    <XpWindow title="発表場" class="controls" :class="{ sharing: stream }" closable @close="$router.push('/')">
+    <XpWindow ref="controls" :title="minimized ? '発表中' : '登壇場'" class="controls" :style="panelStyle"
+      :class="{ sharing: stream, moved: panelStyle, minimized }" closable @close="$router.push('/')">
       <template #controls>
-        <XpButton :aria-label="fullscreen ? 'Restore' : 'Maximize'" :title="fullscreen ? '全画面を終了' : '全画面'"
-          @click="toggleFullscreen" />
-        <small class="exit">退出する→</small>
+        <small v-if="!minimized" class="exit">最小化→</small>
+        <XpButton :aria-label="minimized ? 'Restore' : 'Minimize'" :title="minimized ? '操作パネルを元に戻す' : '操作パネルを最小化'"
+          @click="minimized = !minimized" />
+        <XpButton v-if="!minimized" :aria-label="fullscreen ? 'Restore' : 'Maximize'"
+          :title="fullscreen ? '全画面を終了' : '全画面'" @click="toggleFullscreen" />
+        <small v-if="!minimized" class="exit">退出する→</small>
       </template>
-      <p v-if="!stream">「画面収録開始」から共有する画面を選んでください。</p>
+      <p v-if="!stream">「画面収録開始」から共有する画面を選んでください。（このウィンドウは動かせます）</p>
+      <p v-if="!stream">なお、<a href="#" @click.prevent="minimized = !minimized">最小化ボタンで最小化し、発表することをおすすめします</a>。</p>
       <div class="actions">
         <XpButton @click="toggleFullscreen">
           {{ fullscreen ? '全画面を終了' : '全画面' }}
@@ -194,14 +229,14 @@ progress {
   display: grid;
   place-items: center;
   overflow: hidden;
-  background: var(--player-bg);
+  background: var(--xp-success);
 }
 
 video {
   position: absolute;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .controls {
@@ -212,8 +247,39 @@ video {
     --xp-space: 0.5rem;
     place-self: start end;
     margin: var(--xp-space);
-    width: fit-content;
+    width: max-content;
     max-width: calc(100% - 2 * var(--xp-space));
+  }
+
+  & :deep(.title-bar) {
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+
+    &:active {
+      cursor: grabbing;
+    }
+  }
+
+  &.moved {
+    position: absolute;
+    place-self: start;
+    margin: 0;
+  }
+
+  &.minimized {
+    width: 9rem;
+    opacity: 0.4;
+
+    &:hover,
+    &:has(:focus-visible) {
+      opacity: 1;
+    }
+
+    :deep(.window-body),
+    :deep(.status-bar) {
+      display: none;
+    }
   }
 }
 
