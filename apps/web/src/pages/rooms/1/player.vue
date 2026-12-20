@@ -10,6 +10,7 @@ import XpDialog from '../../../components/xp/XpDialog.vue'
 import XpStatusBar from '../../../components/xp/XpStatusBar.vue'
 import XpWindow from '../../../components/xp/XpWindow.vue'
 import { useCommentSocket } from '../../../composables/useCommentSocket'
+import { useCaptureMonitor } from '../../../composables/useCaptureMonitor'
 
 const comments = ref<Comment[]>([])
 const emit = defineEmits<{ reauth: []; closed: []; kicked: [] }>()
@@ -28,6 +29,11 @@ const error = ref('')
 const controls = ref<InstanceType<typeof XpWindow>>()
 const panel = computed<HTMLElement | undefined>(() => controls.value?.$el)
 const minimized = ref(false)
+const captureWarning = useCaptureMonitor(stream, video)
+watch(captureWarning, message => {
+  if (message) minimized.value = false
+})
+let requestId = 0
 const moved = ref(false)
 const viewport = useWindowSize()
 const size = useElementSize(panel, undefined, { box: 'border-box' })
@@ -68,49 +74,49 @@ function finishExit(leave: boolean) {
 }
 
 function stopCapture() {
+  requestId++
+  captureWarning.value = ''
   minimized.value = false
   moved.value = false
   selecting.value = false
-  for (const track of stream.value?.getTracks() ?? []) {
-    track.removeEventListener('ended', stopCapture)
-    track.stop()
-  }
   if (video.value) video.value.srcObject = null
   stream.value = undefined
 }
 
-async function toggleCapture() {
+async function startCapture() {
   if (selecting.value) return
   error.value = ''
-  if (stream.value) {
-    stopCapture()
-    return
-  }
   if (!navigator.mediaDevices?.getDisplayMedia) {
     error.value = '画面共有に対応したブラウザで、HTTPS または localhost から開いてください。'
     return
   }
 
   selecting.value = true
+  const id = ++requestId
   try {
     const capture = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false })
     // 共有先を選んでいる間に登壇者を離れた場合も映像を解放する。
-    if (!selecting.value || !video.value || !capture.active) {
+    if (id !== requestId || !video.value || !capture.active || !capture.getVideoTracks().length) {
       for (const track of capture.getTracks()) track.stop()
+      if (id === requestId) captureWarning.value = '共有元を利用できません。'
       return
     }
     stream.value = capture
-    capture.getVideoTracks()[0].addEventListener('ended', stopCapture)
     video.value.srcObject = capture
-    await video.value.play()
+    void video.value.play().catch(() => {
+      if (stream.value === capture) {
+        stream.value = undefined
+        if (video.value) video.value.srcObject = null
+        captureWarning.value = '映像を再生できません。'
+      }
+    })
   } catch (cause) {
-    if (!selecting.value) return
-    stopCapture()
+    if (id !== requestId) return
     error.value = cause instanceof DOMException && cause.name === 'NotAllowedError'
       ? '画面共有がキャンセルされたか、許可されませんでした。'
       : '画面収録を開始できませんでした。共有先を選び直してください。'
   } finally {
-    selecting.value = false
+    if (id === requestId) selecting.value = false
   }
 }
 
@@ -193,14 +199,18 @@ function removeComment(id: string) {
           :title="fullscreen ? '全画面を終了' : '全画面'" @click="toggleFullscreen" />
         <small v-if="!minimized" class="exit">退出する→</small>
       </template>
-      <p v-if="!stream">「画面収録開始」から共有する画面を選んでください。（このウィンドウは動かせます）</p>
-      <p v-if="!stream">なお、<a href="#" @click.prevent="minimized = !minimized">最小化ボタンで最小化し、発表することをおすすめします</a>。</p>
+      <p v-if="captureWarning" role="alert">{{ captureWarning }}</p>
+      <template v-else-if="!stream">
+        <p>「画面収録開始」から共有する画面を選んでください。（このウィンドウは動かせます）</p>
+        <p>なお、<a href="#" @click.prevent="minimized = !minimized">最小化ボタンで最小化し、発表することをおすすめします</a>。</p>
+      </template>
       <div class="actions">
         <XpButton @click="toggleFullscreen">
           {{ fullscreen ? '全画面を終了' : '全画面' }}
         </XpButton>
-        <XpButton :disabled="selecting" @click="toggleCapture">
-          {{ selecting ? '選択中…' : stream ? '画面収録停止' : '画面収録開始' }}
+        <XpButton v-if="stream" :disabled="selecting" @click="stopCapture">画面収録停止</XpButton>
+        <XpButton :disabled="selecting" @click="startCapture">
+          {{ selecting ? '選択中…' : stream || captureWarning ? '再共有' : '画面収録開始' }}
         </XpButton>
       </div>
       <template #status>
