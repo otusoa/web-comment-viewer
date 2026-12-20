@@ -1,0 +1,6 @@
+services:
+  server:
+    ports:
+      - "${LAN_IP:?Set LAN_IP}:${HOST_PORT:-3000}:3000"
+    environment:
+      ADDITIONAL_TRUSTED_ORIGINS: "${ADDITIONAL_TRUSTED_ORIGINS:-},http://${LAN_IP}:${HOST_PORT:-3000}"

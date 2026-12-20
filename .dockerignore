@@ -1,0 +1,9 @@
+.git
+apps/web/public/licenses.json
+**/node_modules
+**/.output
+**/.nitro
+**/dist
+**/.env*
+**/data
+**/*.sqlite*

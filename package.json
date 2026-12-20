@@ -1,20 +1,37 @@
 {
-  "name": "discord-comment-viewer",
-  "version": "2.0.2",
-  "private": true,
+  "name": "cp-lt",
+  "version": "1.0.0",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "api": "node api/server.js"
+    "dev": "pnpm -r --parallel run dev --host",
+    "build": "pnpm web:build && pnpm server:build",
+    "typecheck": "pnpm -r run typecheck && tsc -p tests",
+    "web:dev": "pnpm --filter web run dev --host",
+    "web:build": "pnpm --filter web run build",
+    "web:typecheck": "pnpm --filter web run typecheck",
+    "server:dev": "pnpm --filter server run dev --host",
+    "server:build": "pnpm --filter server run build",
+    "server:typecheck": "pnpm --filter server run typecheck",
+    "shared:typecheck": "pnpm --filter shared run typecheck",
+    "db:auth:generate": "pnpm --filter server exec auth generate --config ./db/auth.config.ts --output ./db/auth-schema.ts --yes",
+    "db:generate": "pnpm --filter server exec drizzle-kit generate",
+    "db:migrate": "pnpm --filter server exec drizzle-kit migrate",
+    "db:studio": "pnpm --filter server exec drizzle-kit studio",
+    "test": "pnpm build && vitest run"
   },
-  "dependencies": {
-    "discord.js": "^14.22.1",
-    "express": "^4.18.2",
-    "next": "^14.0.0",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0",
-    "socket.io": "^4.7.5",
-    "socket.io-client": "^4.8.1"
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/otusoa/web-comment-viewer.git"
+  },
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/otusoa/web-comment-viewer/issues"
+  },
+  "homepage": "https://github.com/otusoa/web-comment-viewer#readme",
+  "private": true,
+  "packageManager": "pnpm@12.16.1",
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
   }
 }

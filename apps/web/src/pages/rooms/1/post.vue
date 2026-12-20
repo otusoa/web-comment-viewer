@@ -1,0 +1,112 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref } from 'vue'
+import type { CreateCommentRequest } from 'shared'
+import XpButton from '../../../components/xp/XpButton.vue'
+import XpStatusBar from '../../../components/xp/XpStatusBar.vue'
+import XpTextBox from '../../../components/xp/XpTextBox.vue'
+import XpWindow from '../../../components/xp/XpWindow.vue'
+import { useParticipantSocket } from '../../../composables/useParticipantSocket'
+
+const emit = defineEmits<{ reauth: []; closed: [] }>()
+useParticipantSocket(() => emit('reauth'), () => emit('closed'))
+
+const maxLength = 25
+const text = ref('')
+const sending = ref(false)
+const error = ref('')
+const sent = ref(false)
+const length = computed(() => Array.from(text.value).length)
+const validationError = computed(() => {
+  if (length.value > maxLength) return `コメントは${maxLength}文字以内で入力してください。`
+  if (text.value && !text.value.trim()) return '空白以外の文字を入力してください。'
+  return ''
+})
+
+let sentTimer: ReturnType<typeof setTimeout> | undefined
+
+function clearFeedback() {
+  error.value = ''
+  sent.value = false
+  if (sentTimer) {
+    clearTimeout(sentTimer)
+    sentTimer = undefined
+  }
+}
+
+onBeforeUnmount(() => {
+  if (sentTimer) {
+    clearTimeout(sentTimer)
+    sentTimer = undefined
+  }
+})
+
+async function submit() {
+  if (sending.value || !text.value || validationError.value) return
+
+  clearFeedback()
+  sending.value = true
+  const body: CreateCommentRequest = { text: text.value }
+  try {
+    const response = await fetch('/api/comments', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    if (response.status === 403) {
+      emit('reauth')
+    } else if (response.status === 429) {
+      error.value = '1秒待ってから再度送信してください。'
+    } else if (!response.ok) {
+      error.value = '送信できませんでした。時間をおいて再度お試しください。'
+    } else {
+      text.value = ''
+      sent.value = true
+      sentTimer = setTimeout(() => {
+        sent.value = false
+        sentTimer = undefined
+      }, 3000)
+    }
+  } catch {
+    error.value = '接続を確認してから再度送信してください。'
+  } finally {
+    sending.value = false
+  }
+}
+</script>
+
+<template>
+  <main class="desktop">
+    <XpWindow title="コメント投稿" closable @close="$router.push('/')">
+      <XpButton @click="$router.push('/')">トップに戻る</XpButton>
+      <form @submit.prevent="submit">
+        <XpTextBox v-model="text" label="コメント" multiline rows="4" required aria-describedby="count feedback"
+          :aria-invalid="Boolean(validationError)" :readonly="sending" @input="clearFeedback" />
+        <div class="window-actions">
+          <XpButton type="submit" :disabled="sending || !text || Boolean(validationError)">
+            {{ sending ? '送信中…' : '送信' }}
+          </XpButton>
+        </div>
+      </form>
+      <template #status>
+        <XpStatusBar>
+          <span id="feedback" :class="{ invalid: validationError || error, success: sent }">
+            {{ validationError || error || (sent ? '送信完了！' : '') }}
+          </span>
+          <template #detail>
+            <span id="count">{{ length }} / {{ maxLength }}文字</span>
+          </template>
+        </XpStatusBar>
+      </template>
+    </XpWindow>
+  </main>
+</template>
+
+<style scoped>
+.invalid {
+  color: var(--xp-error);
+}
+
+.success {
+  color: var(--xp-success);
+}
+</style>

@@ -1,2 +1,11 @@
-.next
+dist
+apps/web/public/licenses.json
+.nitro
+.output
 node_modules
+.env
+.env.*
+!.env.example
+apps/server/data/
+*.sqlite
+*.sqlite-*

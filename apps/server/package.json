@@ -1,0 +1,29 @@
+{
+  "name": "server",
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "nitro dev --port 3000",
+    "build": "nitro build",
+    "typecheck": "tsc --noEmit"
+  },
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "@better-auth/drizzle-adapter": "^1.7.30",
+    "better-auth": "^1.7.30",
+    "better-sqlite3": "^13.2.0",
+    "crossws": "0.4.17",
+    "drizzle-orm": "^0.45.4",
+    "h3": "2.1.1",
+    "nitro": "3.0.261211-rc",
+    "pino": "^10.4.0",
+    "shared": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "auth": "^1.7.30",
+    "drizzle-kit": "^0.31.11",
+    "rolldown": "1.5.1"
+  }
+}
