@@ -1,4 +1,5 @@
 dist
+apps/web/public/licenses.json
 .nitro
 .output
 node_modules

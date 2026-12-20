@@ -1,7 +1,176 @@
 <script setup lang="ts">
-import PlaceholderView from '../../views/PlaceholderView.vue'
+import { ref } from 'vue'
+import XpWindow from '../../components/xp/XpWindow.vue'
+import XpTabs from '../../components/xp/XpTabs.vue'
+import XpGroupBox from '../../components/xp/XpGroupBox.vue'
+import XpButton from '../../components/xp/XpButton.vue'
+import XpStatusBar from '../../components/xp/XpStatusBar.vue'
+
+const active = ref('participant')
+const tabs = [
+  { id: 'participant', label: '参加者' },
+  { id: 'presenter', label: '登壇者' },
+  { id: 'admin', label: '管理者' },
+  { id: 'details', label: 'アプリの詳細' }
+]
 </script>
 
 <template>
-  <PlaceholderView title="使い方" />
+  <main class="desktop">
+    <XpWindow class="help-window" title="使い方" closable @close="$router.push('/')">
+      <div class="kv">
+        <img src="/favicon.svg" width="56" height="56" alt="" />
+        <h1 class="title"><i>ようこそ！使い方の解説とこのアプリの詳細だよ</i></h1>
+      </div>
+      <XpTabs v-model="active" label="参加方法" :tabs="tabs">
+        <template #participant>
+          <XpGroupBox legend="コメントを送る（参加者はこちら！）">
+            <ol>
+              <li>トップページで「コメント場」を選びます。</li>
+              <li>PINを求められたら、主催者から案内された6桁の数字を入力します。</li>
+              <li>コメントを25文字以内で入力し、「送信」を押します。</li>
+            </ol>
+          </XpGroupBox>
+          <p class="hint">送信したコメントは登壇者の画面に流れます。また、DBには保存されません</p>
+        </template>
+
+        <template #presenter>
+          <XpGroupBox legend="発表資料にコメントを重ねる">
+            <ol>
+              <li>トップページで「登壇者」を選び、「入室する」を押します。</li>
+              <li>「画面収録開始」を押し、発表資料のウィンドウを選びます。</li>
+              <li>プレイヤーを「全画面」にして、会場のスクリーンに映します。</li>
+              <li>発表が終わったら右上の「×」を押し、「退出する」を選びます。</li>
+            </ol>
+          </XpGroupBox>
+          <p class="hint">画面共有には対応ブラウザと、HTTPSまたはlocalhostでの接続が必要です。</p>
+          <p class="hint">画面共有した際、全画面のまま裏画面いくには、Windowsだと、<code>Alt + Tab</code> をクリックし、ウィンドウを選択してね。</p>
+        </template>
+
+        <template #admin>
+          <XpGroupBox legend="発表場を開く・閉じる">
+            <ol>
+              <li>トップページ下部の「管理者ログイン」からログインします。</li>
+              <li>「全般」で「開催開始」を選び、「適用」を押して確定します。</li>
+              <li>PIN認証が有効な場合は「入場用PIN」を参加者と登壇者に伝えます。</li>
+              <li>すべての発表が終わったら「開催終了」を選び、「適用」を押します。</li>
+            </ol>
+          </XpGroupBox>
+          <p class="hint">開催を終了すると、参加者と登壇者が退出し、コメント履歴が削除されます。</p>
+        </template>
+
+        <template #details>
+          <XpGroupBox legend="特許周り・アプリ詳細">
+            <h3>このアプリについて</h3>
+            <p>
+              LTや勉強会で、参加者がブラウザから投稿したコメントを登壇者の画面に弾幕として重ねるアプリです。登壇者はタブや画面共有などして、プロジェクターなどに表示します。画面共有の映像は登壇者のブラウザ内で処理し、サーバーはコメントと開催状態を配信します。
+              1つの発表場を1人の管理者が運営し、同時に1人が登壇できます。
+            </p>
+            <p>
+              アカウントは管理者にのみ発行され、登壇者および参加者はアカウント登録を必要としません。管理者は、共通のPINコードによる入場制限を設定できます。
+            </p>
+            <h4>スペシャルサンクス</h4>
+            <p>
+              なお、このアプリは、元の <a href="https://github.com/yuito-it/discord-comment-viewer" target="_blank"
+                rel="noopener noreferrer">yuito-it/discord-comment-viewer</a>
+              に着想をえて、学校の部で使う用に拡張しました。
+            </p>
+            <h3>特許周り</h3>
+            <p>
+              本アプリは、株式会社ドワンゴが保有するコメント表示・配信に関する特許を考慮し、以下の設計方針を採用しています。
+            </p>
+            <ul>
+              <li>動画の配信や保存を行わず、画面キャプチャの映像はブラウザ内で処理します。</li>
+              <li>コメントと動画の再生時間との関連付けを行いません。</li>
+              <li>
+                コメントの垂直方向の表示位置は乱数によって決定します。
+                <ul>
+                  <li>コメント間の衝突判定、追いつき判定および重複回避のための表示位置制御を行いません。</li>
+                </ul>
+              </li>
+            </ul>
+            <p>
+              なお、本記載は第三者の特許権を侵害しないことを保証するものではありません。
+            </p>
+            <p>
+              本アプリは、LTや勉強会などにおけるリアルタイムなコミュニケーションを目的としています。
+              これらの設計方針は、今後の機能追加に際しても考慮するものとします。
+            </p>
+          </XpGroupBox>
+        </template>
+      </XpTabs>
+      <div class="window-actions">
+        <XpButton @click="$router.push('/')">トップに戻る</XpButton>
+      </div>
+      <template #status>
+        <XpStatusBar>LT だんまくん ヘルプ</XpStatusBar>
+      </template>
+    </XpWindow>
+  </main>
 </template>
+
+<style scoped>
+.desktop {
+  --xp-window-width: 38rem;
+  --help-window-height: 34rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.desktop>.help-window {
+  box-sizing: border-box;
+  height: min(var(--help-window-height), calc(100dvh - 2 * var(--xp-space)));
+  overflow: auto;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.help-window :deep(.window-body),
+.help-window :deep(.xp-tabs) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 0;
+  min-width: 0;
+}
+
+.help-window :deep([role="tabpanel"]:not([hidden])) {
+  min-height: 0;
+  overflow: auto;
+}
+
+@media (max-height: 26rem) {
+  .help-window .kv {
+    display: none;
+  }
+
+  .help-window :deep(.window-body) {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+}
+
+.kv {
+  display: flex;
+  align-items: center;
+  gap: var(--xp-space);
+  margin-bottom: var(--xp-space);
+}
+
+.title {
+  margin: 0;
+  color: var(--xp-accent);
+  font-size: clamp(1.1rem, 4vw, 1.5rem);
+}
+
+ol {
+  padding-left: 1.5rem;
+  margin: .5rem 0;
+}
+
+li+li {
+  margin-top: .75rem;
+}
+
+.hint {
+  margin: var(--xp-space) 0 0;
+}
+</style>

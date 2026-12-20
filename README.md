@@ -180,6 +180,14 @@ Composeはルートの `.env` を読み、[compose.yaml](compose.yaml) の `envi
 | 画面共有を開始できない | 画面共有に対応したブラウザでHTTPSまたはlocalhostから開き、共有を許可 |
 | 登壇者が入室中と表示される | 管理画面の「状態」で接続・復帰待ちを確認。必要に応じて強制退室を実行 |
 
+## ライセンス一覧
+
+開発サーバー起動時とビルド時に、[生成スクリプト](apps/web/scripts/generate-licenses.ts) が `pnpm -r licenses list --prod --json` を実行します。Web・サーバーの直接依存と間接依存を名前とバージョンでまとめ、同梱の著作権表示・ライセンス本文を `apps/web/public/licenses.json` に出力します。生成物はGit管理対象外です。
+
+`/pub/license` から検索・閲覧できます。依存を変更したら開発サーバーを再起動するか、再ビルドしてください。OS別の依存により収集結果は異なります。本文や種別が欠ける場合はビルドログの `[licenses]` 警告と配布元を確認してください。
+
+本体はルートの `package.json` の `license` と、ルートに置いた `LICENSE` や `NOTICE` などを参照します。
+
 ## ディレクトリ構成
 
 - [apps/web](apps/web) — Vue 3、Vite、Vue Router、XP.css。共通の配色とフォントは [theme.scss](apps/web/src/styles/theme.scss) で管理

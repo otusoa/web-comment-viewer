@@ -9,6 +9,7 @@ RUN pnpm install --frozen-lockfile
 COPY packages/shared packages/shared
 COPY apps/server apps/server
 COPY apps/web apps/web
+COPY package.json LICENSE* LICENCE* NOTICE* COPYING* COPYRIGHT* ./
 RUN pnpm build
 
 FROM node:24-bookworm-slim

@@ -1,6 +1,8 @@
 import vue from '@vitejs/plugin-vue'
 import VueRouter from 'vue-router/vite'
 import { defineConfig } from 'vite'
+import { resolve } from 'node:path'
+import { generateLicenses } from './scripts/generate-licenses.ts'
 import app from '../../package.json' with { type: 'json' }
 
 const entryPaths = new Set<string>()
@@ -8,6 +10,13 @@ const entryPaths = new Set<string>()
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(app.version) },
   plugins: [
+    {
+      name: 'generate-licenses',
+      apply: (_, env) => !env.isPreview,
+      configResolved(config) {
+        generateLicenses(resolve(config.root, '../..'))
+      },
+    },
     VueRouter({
       caseSensitive: false,
       dts: 'src/typed-router.d.ts',
