@@ -5,7 +5,7 @@ import XpDialog from './xp/XpDialog.vue'
 import XpTextBox from './xp/XpTextBox.vue'
 import { useVenueStatus } from '../composables/useVenueStatus'
 
-const props = defineProps<{ busy: boolean; error: string; blockedUntil: number; reauth: boolean }>()
+const props = defineProps<{ busy: boolean; ready: boolean; error: string; blockedUntil: number; reauth: boolean }>()
 const emit = defineEmits<{ submit: [pin?: string]; cancel: [] }>()
 const { status } = useVenueStatus()
 const pin = ref('')
@@ -22,7 +22,7 @@ watch([status, () => props.busy], ([state, busy]) => {
 })
 
 function submit() {
-  if (props.busy || remaining.value || !valid.value) return
+  if (props.busy || !props.ready || remaining.value || !valid.value) return
   emit('submit', pin.value)
   pin.value = ''
 }
@@ -40,10 +40,11 @@ function submit() {
         autofocus required :readonly="busy || remaining > 0" />
       <p v-if="remaining" role="status">あと{{ remaining }}秒で再試行できます。</p>
       <p v-if="error" role="alert">{{ error }}</p>
+      <slot v-if="!remaining" />
     </form>
     <template #actions>
       <div class="window-actions">
-        <XpButton type="submit" form="venue-entry" :disabled="busy || !valid || remaining > 0">
+        <XpButton type="submit" form="venue-entry" :disabled="busy || !ready || !valid || remaining > 0">
           {{ busy ? '確認中…' : '入場する' }}
         </XpButton>
         <XpButton @click="emit('cancel')">キャンセル</XpButton>

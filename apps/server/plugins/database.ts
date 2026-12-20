@@ -1,4 +1,5 @@
 import { definePlugin } from 'nitro'
+import { turnstileConfig } from '../utils/turnstile'
 import { openDatabase } from '../db'
 import { createAuth } from '../db/auth'
 import { createVenueService } from '../db/venue'
@@ -8,6 +9,7 @@ import { broadcastAdminStats, closeSockets } from '../utils/socket-channels'
 import { onStatsChange } from '../utils/stats-events'
 
 export default definePlugin((nitro) => {
+  turnstileConfig()
   const config = readAdminConfig()
   const db = openDatabase()
   const venue = createVenueService(db)

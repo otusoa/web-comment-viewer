@@ -27,13 +27,15 @@ export interface AdminPin {
 
 export type VenueEntryResult =
   | { code: 'OK' }
-  | { code: 'VENUE_CLOSED' | 'PIN_REQUIRED' }
+  | { code: 'VENUE_CLOSED' | 'PIN_REQUIRED' | 'ENTRY_CHANGED' }
   | { code: 'PIN_INVALID'; remaining: number }
   | { code: 'PIN_BLOCKED'; retryAfter: number }
 
 export type VenueStatus = Pick<AdminVenue, 'isOpen' | 'pinEnabled'>
 
 export interface VenueSessionStatus extends VenueStatus {
+  requiresPin: boolean
+  retryAfter?: number
   admitted: boolean
   expiresAt: string | null
 }

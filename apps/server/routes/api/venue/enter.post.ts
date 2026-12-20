@@ -4,6 +4,7 @@ import { z } from 'zod'
 import type { VenueEntryResult } from 'shared'
 import { adminId } from '../../../db/admin'
 import { getAdminSession } from '../../../utils/require-admin'
+import { verifyTurnstile } from '../../../utils/turnstile'
 import { getVenueSession, issueVenueCookie } from '../../../utils/venue-cookie'
 
 const entry = z.strictObject({ pin: z.string().regex(/^[0-9]{6}$/).optional() })
@@ -13,13 +14,19 @@ export default defineHandler(async (event): Promise<VenueEntryResult> => {
   const { pin } = await readValidatedBody(event, entry)
   const session = await getAdminSession(event)
   const venue = event.context.venue
-  const { isOpen, pinEnabled } = venue.settings()
+  const { isOpen, pinEnabled, revision } = venue.settings()
   const existing = getVenueSession(event)
   if (!isOpen) {
     event.res.status = 403
     return { code: 'VENUE_CLOSED' }
   }
   if (existing) return { code: 'OK' }
+  await verifyTurnstile(event, 'room_entry')
+  // 外部検証中に開催状態やPINが変わった場合は入場条件を再取得する。
+  if (venue.settings().revision !== revision) {
+    event.res.status = 409
+    return { code: 'ENTRY_CHANGED' }
+  }
   if (!pinEnabled || session?.user.id === adminId) {
     issueVenueCookie(event)
     return { code: 'OK' }

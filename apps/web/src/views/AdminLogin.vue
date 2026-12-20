@@ -4,28 +4,35 @@ import { useRouter } from 'vue-router'
 import XpButton from '../components/xp/XpButton.vue'
 import XpTextBox from '../components/xp/XpTextBox.vue'
 import XpWindow from '../components/xp/XpWindow.vue'
+import TurnstileWidget from '../components/TurnstileWidget.vue'
 
 const router = useRouter()
 const username = ref('')
 const password = ref('')
 const busy = ref(false)
+const token = ref<string | null>(null)
 const error = ref('')
 const controller = new AbortController()
 onBeforeUnmount(() => controller.abort())
 
 async function login() {
-  if (busy.value || !username.value.trim() || !password.value) return
+  if (busy.value || token.value === null || !username.value.trim() || !password.value) return
+  const headers = new Headers({ 'Content-Type': 'application/json' })
+  if (token.value) headers.set('x-turnstile-token', token.value)
+  token.value = null
   busy.value = true
   error.value = ''
   try {
     const response = await fetch('/api/auth/sign-in/username', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ username: username.value.trim(), password: password.value }),
       signal: controller.signal,
     })
     if (response.ok) {
       await router.replace('/admin')
+    } else if (response.status === 403 || response.status === 503) {
+      error.value = 'セキュリティチェックを確認できませんでした。再試行してください。'
     } else if (response.status === 429) {
       error.value = 'ログイン試行回数の上限に達しました。5分ほど待ってからお試しください。'
     } else if ([400, 401, 422].includes(response.status)) {
@@ -53,9 +60,10 @@ async function login() {
         :spellcheck="false" required :disabled="busy" />
       <XpTextBox v-model="password" label="パスワード" type="password" name="password" autocomplete="current-password"
         required :disabled="busy" />
+      <TurnstileWidget v-if="!busy" action="admin_login" @token="token = $event" />
       <p v-if="error" role="alert">{{ error }}</p>
       <div class="window-actions">
-        <XpButton type="submit" :disabled="busy || !username.trim() || !password">
+        <XpButton type="submit" :disabled="busy || token === null || !username.trim() || !password">
           {{ busy ? 'ログイン中…' : 'ログイン' }}
         </XpButton>
         <XpButton :disabled="busy" @click="router.replace('/')">キャンセル</XpButton>

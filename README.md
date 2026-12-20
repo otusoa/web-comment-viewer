@@ -26,13 +26,13 @@ Docker Composeを利用します。コマンドはすべてリポジトリのル
 
 ### 1. 環境変数を用意する
 
-初回は [設定例](apps/server/.env.example) をルートの `.env` にコピーします。既にある場合はそのファイルを編集してください。
+初回は [設定例](.env.example) をルートの `.env` にコピーします。既にある場合はそのファイルを編集してください。
 
 ```powershell
-Copy-Item apps/server/.env.example .env
+Copy-Item .env.example .env
 ```
 
-macOS・Linuxでは `cp apps/server/.env.example .env` を使えます。
+macOS・Linuxでは `cp .env.example .env` を使えます。
 
 以下はホストの8080番で起動する例です。コピーしたファイルの `BETTER_AUTH_URL` を変更し、`HOST_PORT` を追加します。空欄の3項目を埋めてから起動してください。
 
@@ -70,6 +70,22 @@ docker compose ps
 | 環境変数の変更を反映 | `docker compose up -d` |
 | コード更新後に再ビルド | `docker compose up -d --build` |
 | コンテナを停止・削除 | `docker compose down` |
+
+## Cloudflare Turnstile（任意）
+
+ルートの `.env` で設定します。既定は無効です。
+
+```dotenv
+TURNSTILE_ENABLED=false
+TURNSTILE_SITE_KEY=
+TURNSTILE_SECRET_KEY=
+```
+
+有効にする場合はCloudflareでManagedウィジェットを作成し、使用するホスト名を登録します。両方のキーを設定して `TURNSTILE_ENABLED=true` にし、Composeなら `docker compose up -d --build` で反映します。秘密鍵はサーバー専用です。
+
+管理者ログイン（`admin_login`）と新規入場（`room_entry`）で検証します。PIN不要・管理者免除時も対象です。検証失敗時は新規認証を止めます。有効な入場セッションでの再訪、投稿、WS再接続は既存の権限を使います。
+
+Nitroの開発サーバー（`pnpm dev` または `pnpm server:dev`）では [公式テストキー](https://developers.cloudflare.com/turnstile/troubleshooting/testing/) を利用できます。成功例はサイトキー `1x00000000000000000000AA`、秘密鍵 `1x0000000000000000000000000000000AA` です。開発時に両方がダミーキーの場合のみ、Cloudflareのテスト専用応答（example.com・action省略）を受け付けます。本番ビルドはテストキーを拒否します。有効時はどの環境でも両方のキーが必須です。
 
 ## 発表場を使う
 

@@ -1,6 +1,7 @@
 import { HTTPError, defineHandler } from 'h3'
 import { getClientIp } from '../../../utils/comment-rate-limit'
 import { recheckAdmins } from '../../../utils/socket-channels'
+import { verifyTurnstile } from '../../../utils/turnstile'
 
 const allowed = new Set([
   'POST /api/auth/sign-in/username',
@@ -21,6 +22,10 @@ export default defineHandler(async (event) => {
     throw new HTTPError({ status: 403 })
   }
   // クライアントが指定した値は使わず、接続元から判定した IP で上書きする。
+  if (url.pathname === '/api/auth/sign-in/username') {
+    await verifyTurnstile(event, 'admin_login')
+    request.headers.delete('x-turnstile-token')
+  }
   request.headers.set('x-client-ip', getClientIp(event))
   const response = await auth.handler(request)
   if (url.pathname === '/api/auth/sign-out') await recheckAdmins()
