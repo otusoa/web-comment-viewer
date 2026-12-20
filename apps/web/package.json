@@ -9,6 +9,7 @@
   "type": "module",
   "private": true,
   "dependencies": {
+    "@unhead/vue": "^3.5.5",
     "@vueuse/core": "^15.1.0",
     "shared": "workspace:*",
     "vue": "^3.5.47",

@@ -5,6 +5,11 @@ import XpButton from '../components/xp/XpButton.vue'
 import XpTextBox from '../components/xp/XpTextBox.vue'
 import XpWindow from '../components/xp/XpWindow.vue'
 import TurnstileWidget from '../components/TurnstileWidget.vue'
+import { useHead } from '@unhead/vue'
+
+useHead({
+  title: 'ログイン - 発表場の管理',
+})
 
 const router = useRouter()
 const username = ref('')

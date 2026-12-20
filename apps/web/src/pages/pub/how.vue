@@ -5,6 +5,7 @@ import XpTabs from '../../components/xp/XpTabs.vue'
 import XpGroupBox from '../../components/xp/XpGroupBox.vue'
 import XpButton from '../../components/xp/XpButton.vue'
 import XpStatusBar from '../../components/xp/XpStatusBar.vue'
+import { useHead } from '@unhead/vue'
 
 const active = ref('participant')
 const tabs = [
@@ -13,11 +14,16 @@ const tabs = [
   { id: 'admin', label: '管理者' },
   { id: 'details', label: 'アプリの詳細' }
 ]
+
+useHead({
+  title: '使い方・アプリ詳細',
+})
+
 </script>
 
 <template>
   <main class="desktop">
-    <XpWindow class="help-window" title="使い方" closable @close="$router.push('/')">
+    <XpWindow class="help-window" title="使い方・アプリ詳細" closable @close="$router.push('/')">
       <div class="kv">
         <img src="/favicon.svg" width="56" height="56" alt="" />
         <h1 class="title"><i>ようこそ！使い方の解説とこのアプリの詳細だよ</i></h1>

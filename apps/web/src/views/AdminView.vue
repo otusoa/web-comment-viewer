@@ -6,6 +6,11 @@ import AdminLogin from './AdminLogin.vue'
 import XpButton from '../components/xp/XpButton.vue'
 import AdminTabs from './AdminTabs.vue'
 import XpWindow from '../components/xp/XpWindow.vue'
+import { useHead } from '@unhead/vue'
+
+useHead({
+  title: '発表場の管理画面',
+})
 
 const route = useRoute()
 const router = useRouter()
@@ -71,15 +76,17 @@ async function logout() {
     <XpWindow v-if="loading" title="発表場の管理">
       <p role="status">ログイン状態を確認しています…</p>
     </XpWindow>
-    <XpWindow v-else-if="stats" class="admin-window" title="発表場のプロパティ"
-      :closable="!saving && !signingOut" @close="router.push('/')">
-      <AdminTabs :initial="stats" :signing-out="signingOut" @expired="retry++"
-        @busy="saving = $event" @logout="logout" @close="router.push('/')" />
+    <XpWindow v-else-if="stats" class="admin-window" title="発表場のプロパティ" :closable="!saving && !signingOut"
+      @close="router.push('/')">
+      <AdminTabs :initial="stats" :signing-out="signingOut" @expired="retry++" @busy="saving = $event" @logout="logout"
+        @close="router.push('/')" />
       <p v-if="error" role="alert">{{ error }}</p>
     </XpWindow>
     <XpWindow v-else-if="error" title="発表場の管理" closable @close="router.replace('/')">
       <p role="alert">{{ error }}</p>
-      <div class="window-actions"><XpButton @click="retry++">再試行</XpButton></div>
+      <div class="window-actions">
+        <XpButton @click="retry++">再試行</XpButton>
+      </div>
     </XpWindow>
     <AdminLogin v-else />
   </main>

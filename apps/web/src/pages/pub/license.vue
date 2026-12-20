@@ -5,6 +5,11 @@ import XpTextBox from '../../components/xp/XpTextBox.vue'
 import XpButton from '../../components/xp/XpButton.vue'
 import XpStatusBar from '../../components/xp/XpStatusBar.vue'
 import type { LicenseData } from '../../../scripts/generate-licenses'
+import { useHead } from '@unhead/vue'
+
+useHead({
+  title: 'ライセンス',
+})
 
 const data = shallowRef<LicenseData>()
 const query = ref('')
