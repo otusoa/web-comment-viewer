@@ -1,6 +1,7 @@
 import { definePlugin } from 'nitro'
 import { turnstileConfig } from '../utils/turnstile'
 import { openDatabase } from '../db'
+import { cleanupIntervalMs, cleanupVenueRecords } from '../db/cleanup'
 import { createAuth } from '../db/auth'
 import { createVenueService } from '../db/venue'
 import { readAdminConfig, syncAdmin } from '../db/admin'
@@ -12,6 +13,7 @@ export default definePlugin((nitro) => {
   turnstileConfig()
   const config = readAdminConfig()
   const db = openDatabase()
+  cleanupVenueRecords(db)
   const venue = createVenueService(db)
   const auth = createAuth(db)
   const trustedOrigins = new Set(auth.options.trustedOrigins)
@@ -21,6 +23,14 @@ export default definePlugin((nitro) => {
     logger.error({ event: 'admin.sync.failed' }, '管理者の同期に失敗したため認証を停止しました')
     return null
   })
+  const cleanupTimer = setInterval(() => {
+    try {
+      cleanupVenueRecords(db)
+    } catch {
+      logger.error({ event: 'venue.cleanup.failed' }, '入場記録とPIN試行記録の削除に失敗しました')
+    }
+  }, cleanupIntervalMs)
+  cleanupTimer.unref()
   nitro.hooks.hook('request', (event) => {
     const context = event.req.context ??= {}
     context.auth = ready
@@ -28,6 +38,7 @@ export default definePlugin((nitro) => {
     context.venue = venue
   })
   nitro.hooks.hook('close', async () => {
+    clearInterval(cleanupTimer)
     unsubscribe()
     closeSockets()
     await ready

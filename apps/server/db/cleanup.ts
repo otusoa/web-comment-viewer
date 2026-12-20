@@ -1,0 +1,18 @@
+import { and, isNull, lte, or } from 'drizzle-orm'
+import type { openDatabase } from './index'
+import { pinAttempt, venueSession } from './schema'
+
+export const cleanupIntervalMs = 60 * 60 * 1000
+// 制限に達しなかった失敗記録も、最終試行から7日以内に削除する。
+const failureRetentionMs = 7 * 24 * 60 * 60 * 1000 - cleanupIntervalMs
+
+export function cleanupVenueRecords(db: ReturnType<typeof openDatabase>, now = new Date()) {
+  const cutoff = new Date(now.getTime() - failureRetentionMs)
+  db.transaction(tx => {
+    tx.delete(venueSession).where(lte(venueSession.expiresAt, now)).run()
+    tx.delete(pinAttempt).where(or(
+      lte(pinAttempt.blockedUntil, now),
+      and(isNull(pinAttempt.blockedUntil), lte(pinAttempt.updatedAt, cutoff)),
+    )).run()
+  })
+}
