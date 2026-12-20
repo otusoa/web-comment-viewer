@@ -44,6 +44,7 @@ onBeforeUnmount(() => controller.abort())
           <legend>LT だんまくん 本体</legend>
           <span v-if="data.app.license">{{ data.app.license }}</span>
           <span v-else-if="!data.app.notices.length">ライセンス未指定</span>
+          <p>本ソフトウェアはMIT Licenseのもとで公開されています。著作権表示と許諾条件・免責事項は以下の本文をご確認ください。</p>
           <details v-for="file in data.app.notices" :key="file.name">
             <summary>{{ file.name }}</summary>
             <pre>{{ file.text }}</pre>

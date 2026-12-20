@@ -1,6 +1,7 @@
 {
   "name": "cp-lt",
   "version": "1.0.0",
+  "license": "MIT",
   "scripts": {
     "dev": "pnpm -r --parallel run dev --host",
     "build": "pnpm web:build && pnpm server:build",

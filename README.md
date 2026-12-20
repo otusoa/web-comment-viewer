@@ -180,7 +180,9 @@ Composeはルートの `.env` を読み、[compose.yaml](compose.yaml) の `envi
 | 画面共有を開始できない | 画面共有に対応したブラウザでHTTPSまたはlocalhostから開き、共有を許可 |
 | 登壇者が入室中と表示される | 管理画面の「状態」で接続・復帰待ちを確認。必要に応じて強制退室を実行 |
 
-## ライセンス一覧
+## ライセンス
+
+本ソフトウェアはMIT Licenseのもとで公開しています。著作権表示、許諾条件および免責事項は [LICENSE](LICENSE) を参照してください。外部ライブラリには、それぞれのライセンスが適用されます。
 
 開発サーバー起動時とビルド時に、[生成スクリプト](apps/web/scripts/generate-licenses.ts) が `pnpm -r licenses list --prod --json` を実行します。Web・サーバーの直接依存と間接依存を名前とバージョンでまとめ、同梱の著作権表示・ライセンス本文を `apps/web/public/licenses.json` に出力します。生成物はGit管理対象外です。
 

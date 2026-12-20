@@ -213,8 +213,9 @@ async function copyPin() {
             discord-comment-viewer</a></p>
       </XpGroupBox>
       <XpGroupBox legend="ライセンス">
-        <div>本体　ライセンス表記なし</div>
+        <div>本体　MIT License</div>
         <div>Vue・Vue Router・Vite・XP.css　MIT License</div>
+        <p><RouterLink to="/pub/license">ライセンス本文・外部ライブラリ一覧</RouterLink></p>
       </XpGroupBox>
     </template>
   </XpTabs>
