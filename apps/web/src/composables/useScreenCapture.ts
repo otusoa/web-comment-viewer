@@ -1,9 +1,25 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useEventListener, useWakeLock } from '@vueuse/core'
-import { captureOptions, useCaptureSettings } from './useCaptureSettings'
+import { captureOptions, useCaptureSettings, type CaptureSettings } from './useCaptureSettings'
 import { useCaptureMonitor } from './useCaptureMonitor'
 
-export function useScreenCapture() {
+function displayOptions(settings: CaptureSettings) {
+  const options = captureOptions(settings)
+  // フォーカスの指定は共有開始時だけ有効。再共有ごとに新しく作る。
+  const { CaptureController } = window as Window & {
+    CaptureController?: new () => { setFocusBehavior(behavior: 'focus-capturing-application' | 'focus-captured-surface'): void }
+  }
+  if (!CaptureController) return options
+  try {
+    const controller = new CaptureController()
+    controller.setFocusBehavior(settings.focusSource ? 'focus-captured-surface' : 'focus-capturing-application')
+    return { ...options, controller }
+  } catch {
+    return options
+  }
+}
+
+export function useScreenCapture(onSelected?: (settings: CaptureSettings, surface?: string) => void) {
   const video = ref<HTMLVideoElement>()
   const stream = shallowRef<MediaStream>()
   const settings = useCaptureSettings()
@@ -64,10 +80,11 @@ export function useScreenCapture() {
     let candidate: MediaStream | undefined
     const probe = document.createElement('video')
     try {
-      candidate = await navigator.mediaDevices.getDisplayMedia(captureOptions(choice))
+      candidate = await navigator.mediaDevices.getDisplayMedia(onSelected ? displayOptions(choice) : captureOptions(choice))
       if (request.signal.aborted) return
       const track = candidate.getVideoTracks()[0]
       if (!track || !candidate.active) throw new Error()
+      onSelected?.(choice, track.getSettings().displaySurface)
       // 新しい映像が再生できるまで、現在の共有と監視を維持する。
       probe.muted = true
       probe.playsInline = true

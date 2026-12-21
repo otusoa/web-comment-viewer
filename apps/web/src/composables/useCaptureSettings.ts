@@ -12,12 +12,18 @@ export const qualities = {
 export interface CaptureSettings {
   surface: keyof typeof surfaces
   quality: keyof typeof qualities
+  hideCursor: boolean
   hideWarning: boolean
+  autoMinimize: boolean
+  autoPip: boolean
+  autoFullscreen: boolean
+  focusSource: boolean
 }
 
 export function useCaptureSettings() {
   const saved = useStorage<CaptureSettings>('cp-lt.capture', {
-    surface: 'browser', quality: 'standard', hideWarning: false,
+    surface: 'browser', quality: 'standard', hideWarning: false, hideCursor: false,
+    autoMinimize: true, autoPip: true, autoFullscreen: true, focusSource: true,
   })
   return computed<CaptureSettings>({
     get() {
@@ -26,17 +32,33 @@ export function useCaptureSettings() {
         surface: typeof value?.surface === 'string' && Object.hasOwn(surfaces, value.surface) ? value.surface : 'browser',
         quality: typeof value?.quality === 'string' && Object.hasOwn(qualities, value.quality) ? value.quality : 'standard',
         hideWarning: value?.hideWarning === true,
+        hideCursor: value?.hideCursor === true,
+        autoMinimize: value?.autoMinimize !== false,
+        autoPip: value?.autoPip !== false,
+        autoFullscreen: value?.autoFullscreen !== false,
+        focusSource: value?.focusSource !== false,
       }
     },
     set(value) { saved.value = { ...value } },
   })
 }
 
-export function captureOptions({ surface, quality }: CaptureSettings) {
+export function cursorMode(settings?: MediaTrackSettings) {
+  const cursor = settings && 'cursor' in settings ? settings.cursor : undefined
+  switch (cursor) {
+    case 'never': return '収録しない（never）'
+    case 'always': return '常に収録（always）'
+    case 'motion': return '移動時のみ収録（motion）'
+    default: return '取得できません'
+  }
+}
+
+export function captureOptions({ surface, quality, hideCursor }: CaptureSettings) {
   const preset = qualities[quality]
   return {
     video: {
       displaySurface: surface,
+      ...(hideCursor ? { cursor: 'never' as const } : {}),
       ...(preset.fps ? {
         width: { ideal: preset.width },
         height: { ideal: preset.height },
