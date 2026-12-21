@@ -17,12 +17,13 @@ const comments = ref<Comment[]>([])
 const emit = defineEmits<{ reauth: []; closed: []; kicked: [] }>()
 const pipComments = ref<Comment[]>([])
 const pip = shallowRef<Window>()
-const pipApi = (window as Window & {
+type DisplayWindow = Window & {
   documentPictureInPicture?: { requestWindow(options: { width: number; height: number }): Promise<Window> }
-}).documentPictureInPicture
+}
+const pipApi = (window as DisplayWindow).documentPictureInPicture
 const { status: connectionStatus, admitted } = useCommentSocket(comment => {
   comments.value.push(comment)
-  if (pip.value) pipComments.value.push(comment)
+  if (pip.value && stream.value) pipComments.value.push(comment)
 })
 const deniedReason = computed(() => {
   if (connectionStatus.value === '入室不可') return 'ほかの人が入室中です！'
@@ -30,9 +31,24 @@ const deniedReason = computed(() => {
   return ''
 })
 const player = ref<HTMLElement>()
-const capture = useScreenCapture()
+function shouldFocusSource(enabled: boolean, surface?: string) {
+  return enabled && (surface === 'browser' || surface === 'window')
+}
+
+const capture = useScreenCapture((options, surface) => {
+  if (wasFullscreen && !document.fullscreenElement && !shouldFocusSource(options.focusSource, surface)) {
+    void enterFullscreen(wasAutoFullscreen)
+  }
+  // 共有先を選んだ直後に小窓を要求し、映像の再生待ちで操作の有効期限が切れるのを防ぐ。
+  if (options.autoPip) void openPip(true)
+})
 const { stream, video, selecting, error, captureWarning, startCapture, stopCapture } = capture
 const fullscreen = ref(false)
+const pipPromptDismissed = ref(false)
+const confirmPlayerFullscreen = ref(false)
+const returnHelpOpen = ref(false)
+const returnHelpDismissed = ref(false)
+const isMac = /Macintosh/.test(navigator.userAgent)
 const controls = ref<InstanceType<typeof XpWindow>>()
 const panel = computed<HTMLElement | undefined>(() => controls.value?.$el)
 const minimized = ref(false)
@@ -86,19 +102,83 @@ function closePip() {
   popup?.close()
 }
 
-const capturingScreen = computed(() => stream.value?.getVideoTracks()[0]?.getSettings().displaySurface === 'monitor')
+const sharedSurface = computed(() => stream.value?.getVideoTracks()[0]?.getSettings().displaySurface)
+const capturingScreen = computed(() => sharedSurface.value === 'monitor')
+const hideMirror = ref(false)
+
+watch([stream, pip], ([current, popup], _, cleanup) => {
+  // 共有先の選択直後はフォーカスがブラウザ側に残ることがあるため、案内から始める。
+  hideMirror.value = !!current && capturingScreen.value && !document.hidden
+  if (!current || !capturingScreen.value) return
+
+  const events = new AbortController()
+  const options = { signal: events.signal }
+  let timer: number | undefined
+
+  function showNotice() {
+    window.clearTimeout(timer)
+    hideMirror.value = !document.hidden
+  }
+
+  function checkFocus() {
+    // 元タブと小窓の間でフォーカスが移る途中に映像を出さない。
+    window.clearTimeout(timer)
+    timer = window.setTimeout(() => {
+      hideMirror.value = !document.hidden && (document.hasFocus() || !!popup?.document.hasFocus())
+    }, 150)
+  }
+
+  document.addEventListener('visibilitychange', showNotice, options)
+  for (const target of [window, popup]) {
+    target?.addEventListener('focus', showNotice, options)
+    target?.addEventListener('blur', checkFocus, options)
+  }
+  cleanup(() => {
+    events.abort()
+    window.clearTimeout(timer)
+  })
+}, { flush: 'sync' })
+
+const returnHelp = computed(() => {
+  if (sharedSurface.value === 'window') {
+    return isMac ? '⌘ + Tab で資料のアプリを選択' : 'Alt + Tab で資料のウィンドウを選択'
+  }
+  if (sharedSurface.value === 'browser') {
+    return 'Chromeで Ctrl + Tab を押して資料のタブに切り替え'
+  }
+  return ''
+})
+watch([fullscreen, pip, stream], () => {
+  returnHelpOpen.value = false
+  returnHelpDismissed.value = false
+})
 const openingPip = ref(false)
 const pipError = ref('')
 
+function copyStyles(popup: Window) {
+  for (const style of document.querySelectorAll('style, link[rel="stylesheet"]')) {
+    const copy = style.cloneNode(true)
+    popup.document.head.append(copy)
+    // 開発時は元タブのスタイル変更を小窓にも反映する。
+    if (import.meta.hot && style instanceof HTMLStyleElement) {
+      const observer = new MutationObserver(() => { copy.textContent = style.textContent })
+      observer.observe(style, { childList: true })
+      popup.addEventListener('pagehide', () => observer.disconnect(), { once: true })
+    }
+  }
+}
+
 async function openPip(automatic = false) {
   if (pip.value || openingPip.value) return
-  if (!pipApi || !stream.value) return
+  if (!pipApi || (!stream.value && !selecting.value)) return
   const current = stream.value
   openingPip.value = true
   pipError.value = ''
   try {
     const popup = await pipApi.requestWindow({ width: 640, height: 360 })
-    if (stream.value !== current || !player.value) return popup.close()
+    if (!player.value || (!stream.value && !selecting.value)) return popup.close()
+    pipPromptDismissed.value = false
+    confirmPlayerFullscreen.value = false
     pip.value = popup
     popup.addEventListener('pagehide', () => {
       if (pip.value === popup) {
@@ -107,16 +187,7 @@ async function openPip(automatic = false) {
       }
     }, { once: true })
     popup.document.title = 'だんまくん'
-    for (const style of document.querySelectorAll('style, link[rel="stylesheet"]')) {
-      const copy = style.cloneNode(true)
-      popup.document.head.append(copy)
-      // 開発中にスタイルが更新されたら、開いたままの小窓にも反映する。
-      if (import.meta.hot && style instanceof HTMLStyleElement) {
-        const observer = new MutationObserver(() => { copy.textContent = style.textContent })
-        observer.observe(style, { childList: true })
-        popup.addEventListener('pagehide', () => observer.disconnect(), { once: true })
-      }
-    }
+    copyStyles(popup)
   } catch {
     if (stream.value !== current) return
     closePip()
@@ -129,20 +200,78 @@ async function openPip(automatic = false) {
   }
 }
 
-watch(stream, current => {
+let autoFullscreen = false
+let wasFullscreen = false
+let wasAutoFullscreen = false
+const fullscreenFallback = ref(false)
+
+watch(selecting, active => {
+  if (active) {
+    wasFullscreen = !!player.value && document.fullscreenElement === player.value
+    wasAutoFullscreen = autoFullscreen
+    return
+  }
+  if (wasFullscreen && stream.value && !document.fullscreenElement) fullscreenFallback.value = true
+  if (!stream.value) closePip()
+}, { flush: 'sync' })
+
+watch(stream, (current, previous) => {
   pipError.value = ''
   if (!current) {
+    fullscreenFallback.value = false
+    if (autoFullscreen && document.fullscreenElement === player.value) {
+      void document.exitFullscreen().catch(() => { error.value = '全画面表示を終了できませんでした。' })
+    }
+    autoFullscreen = false
     closePip()
     minimized.value = false
     moved.value = false
   } else {
-    minimized.value = true
-    void openPip(true)
+    const options = capture.applied.value
+    minimized.value = options.autoMinimize
+    if (!previous && !wasFullscreen && !capturingScreen.value && options.autoFullscreen && !document.fullscreenElement) {
+      if (shouldFocusSource(options.focusSource, current.getVideoTracks()[0]?.getSettings().displaySurface)) {
+        fullscreenFallback.value = true
+      } else {
+        void enterFullscreen(true)
+      }
+    }
   }
 })
 
+async function enterFullscreen(automatic: boolean) {
+  const target = player.value
+  if (!target) return
+  try {
+    await target.requestFullscreen()
+    if (document.fullscreenElement !== target) return
+    if (automatic && !stream.value && !selecting.value) {
+      await document.exitFullscreen()
+      return
+    }
+    autoFullscreen = automatic
+  } catch {
+    fullscreenFallback.value = !!stream.value || selecting.value
+  }
+}
+
 function syncFullscreen() {
   fullscreen.value = document.fullscreenElement === player.value
+  if (fullscreen.value) {
+    fullscreenFallback.value = false
+    confirmPlayerFullscreen.value = false
+  } else autoFullscreen = false
+}
+
+function returnToPlayer() {
+  window.focus()
+  confirmPlayerFullscreen.value = true
+  pipPromptDismissed.value = true
+}
+
+function finishFullscreenPrompt(accept: boolean) {
+  confirmPlayerFullscreen.value = false
+  if (accept && !document.fullscreenElement) void toggleFullscreen()
 }
 
 async function toggleFullscreen() {
@@ -204,24 +333,46 @@ function removeComment(id: string) {
   </main>
 
   <main v-else ref="player" class="player" aria-label="登壇者" @fullscreenchange="syncFullscreen">
-    <Teleport v-if="pip" :to="pip.document.body">
+    <section v-if="hideMirror" class="sharing-notice" role="status">
+      <strong>画面全体を共有しています</strong>
+      <p>映り込みを防ぐため、映像を一時的に隠しています。</p>
+      <p>発表資料のタブやアプリに切り替えると、映像が自動で再開します。</p>
+      <small v-if="pip">小窓が映り込む場合は、別のモニターに移動してください。</small>
+    </section>
+    <Teleport v-if="pip && stream" :to="pip.document.body">
       <div class="player pip">
-        <video :srcObject="stream" autoplay muted playsinline disablepictureinpicture></video>
+        <video :class="{ concealed: hideMirror }" :srcObject="stream" autoplay muted playsinline
+          disablepictureinpicture></video>
+        <p v-if="hideMirror" class="pip-notice">画面全体を共有中<br>資料に切り替えると映像が再開します</p>
         <div class="pip-comments">
-          <DanmakuComment v-for="comment in pipComments" :key="comment.id" :text="comment.text"
-            :min-duration="4" @end="pipComments = pipComments.filter(item => item.id !== comment.id)" />
+          <DanmakuComment v-for="comment in pipComments" :key="comment.id" :text="comment.text" :min-duration="4"
+            @end="pipComments = pipComments.filter(item => item.id !== comment.id)" />
         </div>
-        <p class="resize-hint">このウィンドウは小さくできます。<br>端をドラッグして小さくしてね。</p>
+        <p v-if="!hideMirror && !returnHelpOpen" class="resize-hint">このウィンドウは小さくできます。<br>端をドラッグして小さくしてね。</p>
+        <div v-if="fullscreen && returnHelp && !returnHelpDismissed" class="fullscreen-prompt return-help" role="group"
+          aria-label="資料への戻り方">
+          <XpButton v-if="!returnHelpOpen" @click="returnHelpOpen = true">資料への戻り方</XpButton>
+          <strong v-else role="status">{{ returnHelp }}</strong>
+          <XpButton @click="returnHelpDismissed = true">閉じる</XpButton>
+        </div>
+        <div v-if="!hideMirror && !fullscreen && !pipPromptDismissed" class="fullscreen-prompt" role="group"
+          aria-label="登壇者画面の全画面表示">
+          <span>全画面表示にするには、登壇者画面に戻ってください。</span>
+          <XpButton @click="returnToPlayer">登壇者画面に戻る</XpButton>
+          <XpButton @click="pipPromptDismissed = true">今はしない</XpButton>
+        </div>
       </div>
     </Teleport>
-    <video ref="video" autoplay muted playsinline :disablePictureInPicture="!!pipApi" aria-label="画面収録映像" @dblclick="toggleFullscreen"></video>
+    <video ref="video" :class="{ concealed: hideMirror }" autoplay muted playsinline :disablePictureInPicture="!!pipApi"
+      aria-label="画面収録映像" @dblclick="toggleFullscreen"></video>
     <DanmakuComment v-for="comment in comments" :key="comment.id" :text="comment.text"
       @end="removeComment(comment.id)" />
     <XpWindow ref="controls" :title="minimized ? '発表中' : '登壇場'" class="controls" :style="panelStyle"
       :class="{ sharing: stream, moved: panelStyle, minimized }" closable @close="$router.push('/')">
       <template #controls>
-        <XpButton v-if="minimized && stream && pipApi && !pip && !openingPip" class="open-pip"
-          @click="openPip()">小窓で表示</XpButton>
+        <XpButton v-if="minimized && fullscreenFallback" class="display-action" @click="toggleFullscreen">全画面</XpButton>
+        <XpButton v-if="minimized && stream && capture.applied.value.autoPip && pipApi && !pip && !openingPip"
+          class="display-action" @click="openPip()">小窓で表示</XpButton>
         <small v-if="!minimized" class="exit">最小化→</small>
         <XpButton :aria-label="minimized ? 'Restore' : 'Minimize'" :title="minimized ? '操作パネルを元に戻す' : '操作パネルを最小化'"
           @click="minimized = !minimized" />
@@ -232,14 +383,17 @@ function removeComment(id: string) {
       <p v-if="captureWarning" role="alert">{{ captureWarning }}</p>
       <template v-else-if="!stream">
         <p>「画面収録開始」から共有する画面を選んでください。（このウィンドウは動かせます）</p>
-        <p>収録が始まると操作パネルは自動で最小化されます。</p>
+        <p v-if="capture.settings.value.autoMinimize">収録が始まると操作パネルは自動で最小化されます。</p>
       </template>
       <p v-if="pipError" role="alert">{{ pipError }}</p>
-      <p v-if="pip" class="pip-hint">配信先では「だんまくん」の小窓を共有してください。<template v-if="capturingScreen">小窓が繰り返し映る場合は、別のモニターに移動してください。</template></p>
+      <p v-if="pip" class="pip-hint">配信先では「だんまくん」の小窓を共有してください。<template
+          v-if="capturingScreen">小窓が繰り返し映る場合は、別のモニターに移動してください。</template></p>
       <p v-else-if="stream && pipApi && !openingPip" class="pip-hint">「小窓で表示」を押すと、コメント付きの映像が開きます。</p>
       <div class="actions">
-        <CaptureSettingsDialog :capture="capture" />
-        <XpButton v-if="stream && pipApi" :disabled="openingPip" @click="pip ? closePip() : openPip()">{{ pip ? '小窓を閉じる' : '小窓で表示' }}</XpButton>
+        <CaptureSettingsDialog :capture="capture" presenter />
+        <XpButton v-if="stream && pipApi" :disabled="openingPip" @click="pip ? closePip() : openPip()">{{ pip ? '小窓を閉じる'
+          :
+          '小窓で表示' }}</XpButton>
         <XpButton @click="toggleFullscreen">
           {{ fullscreen ? '全画面を終了' : '全画面' }}
         </XpButton>
@@ -252,6 +406,10 @@ function removeComment(id: string) {
         <XpStatusBar>コメント配信：{{ connectionStatus }}</XpStatusBar>
       </template>
     </XpWindow>
+    <XpConfirmDialog v-if="pip && stream && confirmPlayerFullscreen" title="登壇者画面" confirm-label="全画面にする"
+      @confirm="finishFullscreenPrompt(true)" @cancel="finishFullscreenPrompt(false)">
+      <p>この画面を全画面表示にしますか？</p>
+    </XpConfirmDialog>
     <XpDialog v-if="error" title="登壇者" @close="error = ''">
       <p role="alert">{{ error }}</p>
     </XpDialog>
@@ -281,6 +439,29 @@ progress {
   background: black;
 }
 
+.concealed {
+  visibility: hidden;
+}
+
+.sharing-notice,
+.pip-notice {
+  color: white;
+  text-align: center;
+  text-wrap: balance;
+  padding: 1rem;
+  font-size: clamp(16px, 1.6vw, 24px);
+}
+
+.sharing-notice strong {
+  font-size: clamp(24px, 4vw, 56px);
+}
+
+.pip-notice {
+  margin: 0;
+  padding: 0.25rem;
+  font-size: clamp(11px, 4vmin, 18px);
+}
+
 .pip-comments {
   position: absolute;
   inset: 0;
@@ -291,6 +472,46 @@ progress {
   --danmaku-size: min(clamp(12px, 6cqw, 4rem), 25cqh);
   --danmaku-travel: 100cqw;
   --danmaku-stroke: min(4px, 0.15em);
+}
+
+.fullscreen-prompt {
+  position: absolute;
+  top: 4px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 8px);
+  box-sizing: border-box;
+  padding: 6px;
+  background: rgb(0 0 0 / 85%);
+  color: white;
+  border-radius: 4px;
+  font-size: 13px;
+
+  button {
+    flex-shrink: 0;
+    font-size: 12px;
+  }
+
+  @media (max-width: 460px),
+  (max-height: 110px) {
+    span {
+      display: none;
+    }
+
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px;
+    font-size: 11px;
+    padding: 3px;
+  }
+}
+
+.return-help {
+  flex-wrap: wrap;
+  justify-content: center;
+  text-align: center;
 }
 
 .resize-hint {
@@ -309,7 +530,10 @@ progress {
 }
 
 @keyframes hide-hint {
-  to { opacity: 0; visibility: hidden; }
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
 }
 
 .pip-hint {
@@ -356,13 +580,13 @@ video {
     width: max-content;
     opacity: 0.4;
 
-    .open-pip {
+    .display-action {
       width: auto;
       padding-inline: 0.4rem;
       white-space: nowrap;
     }
 
-    &:has(.open-pip),
+    &:has(.display-action),
     &:hover,
     &:has(:focus-visible) {
       opacity: 1;

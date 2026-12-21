@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { qualities, surfaces } from '../composables/useCaptureSettings'
+import { cursorMode, qualities, surfaces } from '../composables/useCaptureSettings'
 import type { useScreenCapture } from '../composables/useScreenCapture'
 import XpButton from './xp/XpButton.vue'
 import XpConfirmDialog from './xp/XpConfirmDialog.vue'
 
-const props = defineProps<{ capture: ReturnType<typeof useScreenCapture> }>()
+const props = defineProps<{ capture: ReturnType<typeof useScreenCapture>; presenter?: boolean }>()
 const { settings, stream, selecting, showWarning, startCapture } = props.capture
 const draft = ref({ ...settings.value })
 const editing = ref(false)
@@ -18,6 +18,7 @@ function edit() {
 
 function save() {
   const changed = draft.value.surface !== settings.value.surface || draft.value.quality !== settings.value.quality
+    || draft.value.hideCursor !== settings.value.hideCursor
   settings.value = draft.value
   editing.value = false
   restart.value = !!stream.value && changed
@@ -49,6 +50,33 @@ function hideNextTime(event: Event) {
         <option v-for="(preset, key) in qualities" :key="key" :value="key">{{ preset.label }}</option>
       </select>
     </div>
+    <div class="field-row">
+      <input id="hide-cursor" v-model="draft.hideCursor" type="checkbox" />
+      <label for="hide-cursor">マウスカーソルを収録しない（never）</label>
+    </div>
+    <p v-if="draft.hideCursor">手元のカーソルは表示されます。ブラウザや共有先によっては映像にもカーソルが映ります。</p>
+    <p v-if="stream">現在のカーソル収録：{{ cursorMode(stream.getVideoTracks()[0]?.getSettings()) }}</p>
+    <fieldset v-if="presenter">
+      <legend>収録開始時の動作</legend>
+      <div class="field-row">
+        <input id="auto-minimize" v-model="draft.autoMinimize" type="checkbox" />
+        <label for="auto-minimize">操作パネルを最小化する</label>
+      </div>
+      <div class="field-row">
+        <input id="auto-pip" v-model="draft.autoPip" type="checkbox" />
+        <label for="auto-pip">小窓を自動で開く</label>
+      </div>
+      <div class="field-row">
+        <input id="focus-source" v-model="draft.focusSource" type="checkbox" />
+        <label for="focus-source">共有するタブ・ウィンドウを手前に出す</label>
+      </div>
+      <div class="field-row">
+        <input id="auto-fullscreen" v-model="draft.autoFullscreen" type="checkbox" />
+        <label for="auto-fullscreen">自動で全画面表示にする</label>
+      </div>
+      <p v-if="draft.focusSource && draft.autoFullscreen">タブ・ウィンドウの共有時は、登壇者画面の全画面表示より資料への切り替えを優先します。</p>
+      <p>画面全体の共有中は、登壇者タブを操作している間だけ映像を隠します。別のタブやアプリに切り替えると、自動で映像が戻ります。</p>
+    </fieldset>
     <p><input id="hide-warning" v-model="draft.hideWarning" type="checkbox" /><label for="hide-warning">画面収録の注意を表示しない</label></p>
   </XpConfirmDialog>
   <XpConfirmDialog v-if="restart" title="設定の適用" confirm-label="はい" cancel-label="後で"

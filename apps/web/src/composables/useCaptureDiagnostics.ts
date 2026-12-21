@@ -1,5 +1,5 @@
 import { computed, ref, watch } from 'vue'
-import { qualities, surfaces } from './useCaptureSettings'
+import { cursorMode, qualities, surfaces } from './useCaptureSettings'
 import type { useScreenCapture } from './useScreenCapture'
 
 function environment() {
@@ -55,6 +55,7 @@ export function useCaptureDiagnostics({ stream, applied, lockStatus, endedCount 
     return {
       ...platform,
       共有対象: displaySurface && Object.hasOwn(surfaces, displaySurface) ? surfaces[displaySurface as keyof typeof surfaces] : '不明',
+      カーソル収録: cursorMode(source.value),
       解像度: width && height ? width + ' × ' + height : '不明',
       'FPS上限': state.value === '未開始' ? '未開始' : fps || '指定なし',
       'トラック設定FPS': frameRate ?? '不明',
