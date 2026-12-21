@@ -1,221 +1,628 @@
+
 # LT だんまくん（CP-LT）
 
-LTや勉強会で、参加者がブラウザから投稿したコメントを登壇者の画面に弾幕として重ねるアプリです。登壇者はタブや画面共有などして、プロジェクターなどに表示します。画面共有の映像は登壇者のブラウザ内で処理し、サーバーはコメントと開催状態を配信します。
-1つの発表場を1人の管理者が運営し、同時に1人が登壇できます。
+LT だんまくん（CP-LT）は、参加者がブラウザから投稿したコメントを、登壇者の発表画面にリアルタイムで重ねて表示するWebアプリケーションです。
 
-アカウントは管理者にのみ発行され、登壇者および参加者はアカウント登録を必要としません。管理者は、共通のPINコードによる入場制限を設定できます。
+対面イベントはもちろん、Zoomなどを使用したオンラインLTやハイブリッドイベントにも対応します。
 
-なお、このアプリは、元の [yuito-it/discord-comment-viewer](https://github.com/yuito-it/discord-comment-viewer) に着想をえて、学校の部で使う用に拡張しました。
+登壇者・参加者ともに専用ソフトウェアのインストールやアカウント登録は必要ありません。ブラウザから発表場にアクセスするだけで利用できます。
 
-## 特許について
-本アプリは、株式会社ドワンゴが保有するコメント表示・配信に関する特許を考慮し、以下の設計方針を採用しています。
+> **注意**
+>
+> 本アプリは、発表資料とコメントを重ねて表示するためのツールです。
+> 動画・音声の配信機能は備えていません。
+> オンラインイベントでの発表映像の配信には、Zoomなどの外部サービスを使用してください。
 
-- 動画の配信や保存を行わず、画面キャプチャの映像はブラウザ内で処理します。
-- コメントと動画の再生時間との関連付けを行いません。
-- コメントの垂直方向の表示位置は乱数によって決定します。
-  - コメント間の衝突判定、追いつき判定および重複回避のための表示位置制御を行いません。
+[利用ガイド](https://outline-wiki.pitamai.com/doc/5yip55so44ks44kk44oj-m1p3xTZuHc) ・ [導入・運用ガイド](https://outline-wiki.pitamai.com/doc/5bco5ywl44o76ygl55so44ks44kk44oj-9Q6bdKpc4U) ・ [GitHub Releases](https://github.com/otusoa/web-comment-viewer/releases)
 
-なお、本記載は第三者の特許権を侵害しないことを保証するものではありません。
+## 主な特徴
 
-そして、本アプリは、LTや勉強会などにおけるリアルタイムなコミュニケーションを目的としています。
-これらの設計方針は、今後の機能追加に際しても考慮するものとします。
+### ブラウザだけで完結
 
-## Dockerで起動する
+登壇者も参加者も、専用のデスクトップアプリケーションをインストールする必要がありません。
 
-Docker Composeを利用します。コマンドはすべてリポジトリのルートで実行してください。
+参加者はスマートフォンからコメントを投稿でき、登壇者はPCのブラウザで発表資料を画面収録し、コメントを重ねて表示できます。
 
-### 1. 環境変数を用意する
+### リアルタイムな弾幕表示
 
-初回は [設定例](.env.example) をルートの `.env` にコピーします。既にある場合はそのファイルを編集してください。
+投稿されたコメントはWebSocketを通じて配信され、登壇者のプレイヤー上を右から左へ流れます。
+
+コメントは最大25文字で、あらかじめ用意された定型文からも投稿できます。
+
+### 画面収録・ミラーリング
+
+登壇者のブラウザで発表資料の画面収録を行い、その映像にコメントを重ねて表示します。
+
+画面収録した映像はブラウザ内で処理され、CP-LTのサーバーには送信されません。
+
+画質の調整、共有先の選択、再共有などの操作にも対応しています。
+
+### 小窓による表示補助
+
+対応ブラウザでは、画面収録した映像を小窓に表示できます。
+
+発表資料を操作する際にプレイヤーが背面へ隠れることで生じる描画制限を軽減するため、発表中は小窓を常時表示しておくことを推奨します。
+
+ただし、ブラウザやOSによって動作が異なるため、画面収録の停止を完全に防ぐものではありません。
+
+### 発表場の管理
+
+管理者は専用の管理画面から、以下の操作を行えます。
+
+- 発表場の開催開始・終了
+- 入場用PIN認証の有効化・無効化
+- 入場用PINの確認・再生成
+- 登壇者の接続状態の確認
+- 登壇者の強制退室
+- 接続数やコメント保持件数の確認
+
+登壇者・参加者はアカウント登録不要で、必要に応じて共通の6桁のPINを入力して入場します。
+
+### セルフホスト対応
+
+DockerによるセルフホストやRailwayへのデプロイに対応しています。
+
+本番ビルドでは、Web画面・API・WebSocketを単一のNitroサーバーから提供します。
+
+SQLiteを使用するため、外部のデータベースサーバーを別途用意する必要はありません。
+
+## 利用シーン
+
+| 開催形式 | 発表の表示方法 | コメントの投稿 |
+| --- | --- | --- |
+| 対面 | プロジェクターや会場スクリーンに表示 | スマートフォンなどから投稿 |
+| オンライン | Zoomなどでプレイヤーの画面を共有 | 会議アプリとは別にブラウザから投稿 |
+| ハイブリッド | 会場スクリーンとオンライン会議で共有 | 各参加者の端末から投稿 |
+
+### オンラインLTでの利用例
+
+1. 管理者が発表場を開催し、参加URLを案内します。
+2. 登壇者がブラウザからプレイヤーを開き、発表資料を画面収録します。
+3. 登壇者がZoomなどで、コメントを重ねたプレイヤーの画面を共有します。
+4. 参加者がコメント場から感想や反応を投稿します。
+5. 投稿されたコメントがプレイヤー上にリアルタイムで表示されます。
+
+オンライン会議の参加方法や画面共有の仕組みを変更する必要はありません。
+
+複数の登壇者がいる場合も、前の登壇者が退出してから次の登壇者が入室することで、同じ発表場を継続して利用できます。
+
+## なぜWebアプリケーションなのか
+
+CP-LTは、**登壇者の負担をできるだけ減らし、LTの運営を簡単にすること**を目的として開発しています。
+
+LTでは、登壇者が発表資料の準備だけでなく、画面共有や音声などの設定も行う必要があります。
+
+コメント表示のために専用ソフトウェアのインストールや追加の環境構築を求めることは、登壇者と運営の双方に負担を生じさせます。
+
+そこで、CP-LTでは次の方針を重視しています。
+
+- **インストール不要**：ブラウザから直接利用できる
+- **OSへの依存を抑える**：特定のデスクトップOS専用にしない
+- **参加の容易さ**：URLを共有するだけで利用を開始できる
+- **運営負担の軽減**：登壇者ごとの環境構築を最小限にする
+- **既存の運営方法との両立**：Zoomなどを使用したLTの進行方法を維持する
+- **保守の容易さ**：クライアントごとにソフトウェアを更新する必要がない
+
+一方で、ブラウザの画面収録APIにはOSやブラウザ固有の制約があります。
+
+CP-LTでは、画面収録の動作確認、小窓表示、再共有などの機能を用意し、これらの制約による影響を軽減することを目指しています。
+
+## 基本的な使い方
+
+CP-LTには、管理者・登壇者・参加者の3つの利用方法があります。
+
+| 役割 | 主な機能 | アカウント |
+| --- | --- | --- |
+| 管理者 | 開催管理、入場制限、接続状態の確認 | 必要 |
+| 登壇者 | 画面収録、弾幕表示 | 不要 |
+| 参加者 | コメント投稿、定型文の送信 | 不要 |
+
+1つの発表場につき、同時に利用できる登壇枠は1つです。
+
+### 1. 管理者が開催する
+
+`/admin` にアクセスし、管理者IDとパスワードでログインします。
+
+管理画面の「全般」から開催を開始し、必要に応じて入場用PINを参加者へ共有します。
+
+開催状態やPIN認証の設定変更には「適用」による確定が必要です。
+
+### 2. 登壇者が発表する
+
+トップページの「登壇者」から入室し、画面収録を開始します。
+
+発表資料のブラウザタブ、ウィンドウ、または画面全体を選択すると、プレイヤーに映像が表示されます。
+
+コメントが投稿されると、プレイヤーの映像上に弾幕として表示されます。
+
+オンラインLTでは、このプレイヤーをZoomなどの画面共有対象に選択します。
+
+画面収録にはHTTPSまたはlocalhostでのアクセスと、ブラウザ・OSの画面共有権限が必要です。
+
+### 3. 参加者がコメントを投稿する
+
+トップページの「コメント場」から入場します。
+
+PIN認証が有効な場合は、管理者から案内された6桁のPINを入力します。
+
+コメントを入力して送信するか、定型文ボタンを押すことでコメントを投稿できます。
+
+コメント投稿画面では、発表映像や弾幕の視聴はできません。会場スクリーンや外部の会議アプリから確認してください。
+
+### 4. 開催を終了する
+
+すべての発表が終わったら、管理者が開催を終了します。
+
+開催終了時には、入場権限の失効、登壇枠の解放、コメント履歴および入場用PINの削除が行われます。
+
+詳しい操作方法は、以下を参照してください。
+
+- [参加者向けガイド](https://outline-wiki.pitamai.com/doc/5yc5yqg6icf5zcr44gr-aTDvVmSOam)
+- [登壇者向けガイド](https://outline-wiki.pitamai.com/doc/55m75aoh6icf5zcr44gr-j9Oxigy35F)
+- [管理者向けガイド](https://outline-wiki.pitamai.com/doc/566h55cg6icf5zcr44gr-tkZ82X3jEw)
+
+## クイックスタート
+
+Dockerを使用すると、ローカル環境でCP-LTを試せます。
+
+### 動作要件
+
+- Git
+- Docker
+- Webブラウザ
+
+ローカルでDockerから起動する場合、ホスト側にNode.jsやpnpmをインストールする必要はありません。
+
+### 1. リポジトリを取得する
+
+```sh
+git clone https://github.com/otusoa/web-comment-viewer.git
+cd web-comment-viewer
+```
+
+### 2. 環境変数を設定する
+
+リポジトリのルートにある`.env.example`を`.env`としてコピーし、ローカルDocker用に設定します。
+
+```sh
+cp .env.example .env
+```
+
+Windows PowerShellでは、次のコマンドを使用できます。
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-macOS・Linuxでは `cp .env.example .env` を使えます。
-
-以下はホストの8080番で起動する例です。コピーしたファイルの `BETTER_AUTH_URL` を変更し、`HOST_PORT` を追加します。空欄の3項目を埋めてから起動してください。
+`.env`の内容を以下のように設定してください。
 
 ```dotenv
-HOST_PORT=8080
 BETTER_AUTH_URL=http://localhost:8080
+
 ADMIN_USERNAME=admin
 ADMIN_PASSWORD=
+
 BETTER_AUTH_SECRET=
 VENUE_ENCRYPTION_KEY=
+
+DATABASE_URL=file:/data/cp-lt.sqlite
+
+TURNSTILE_ENABLED=false
 ```
 
-- `ADMIN_PASSWORD` に8〜128文字の管理者パスワードを設定します。
-- `BETTER_AUTH_SECRET` と `VENUE_ENCRYPTION_KEY` には、それぞれ別のランダムな値を使います。次のコマンドを2回実行し、出力を1つずつ設定できます。
+`ADMIN_PASSWORD`には8〜128文字のパスワードを設定します。
+
+`BETTER_AUTH_SECRET`と`VENUE_ENCRYPTION_KEY`には、それぞれ異なるランダムな秘密値を設定してください。
+
+次のコマンドを2回実行すると、32バイトのランダム値を16進数64桁で生成できます。
 
 ```sh
 docker run --rm node:24-bookworm-slim node -p "require('node:crypto').randomBytes(32).toString('hex')"
 ```
 
-開催中のPINを再表示するには、保存時と同じ `VENUE_ENCRYPTION_KEY` が必要です。再起動や更新の際は鍵を引き継いでください。
+生成した値はGitにコミットせず、安全に保管してください。
 
-### 2. ビルドして起動する
+### 3. Dockerイメージをビルドする
 
 ```sh
-docker compose config --quiet
-docker compose up -d --build
-docker compose ps
+docker build -t cp-lt:local .
 ```
 
-[トップページ](http://localhost:8080/) を開きます。[稼働確認API](http://localhost:8080/api/health) が `{"status":"ok"}` を返せば、Nitroが応答しています。
+### 4. データ保存用のVolumeを作成する
 
-| 操作 | コマンド |
+```sh
+docker volume create cp-lt-local-data
+```
+
+### 5. コンテナを起動する
+
+```sh
+docker run -d \
+  --name cp-lt-local \
+  --env-file .env \
+  -p 127.0.0.1:8080:3000 \
+  -v cp-lt-local-data:/data \
+  cp-lt:local
+```
+
+Windows PowerShellでは、1行で実行することもできます。
+
+```powershell
+docker run -d --name cp-lt-local --env-file .env -p 127.0.0.1:8080:3000 -v cp-lt-local-data:/data cp-lt:local
+```
+
+起動後、ブラウザで以下にアクセスします。
+
+**http://localhost:8080/**
+
+稼働確認APIは以下です。
+
+**http://localhost:8080/api/health**
+
+正常に応答している場合、次のJSONが返されます。
+
+```json
+{"status":"ok"}
+```
+
+### 6. 動作を確認する
+
+1. `http://localhost:8080/admin`を開く
+2. 管理者アカウントでログインする
+3. 発表場を開催する
+4. 登壇者画面で画面収録を開始する
+5. 別ブラウザなどからコメントを投稿する
+6. プレイヤーにコメントが表示されることを確認する
+7. 管理画面から開催を終了する
+
+### コンテナの操作
+
+```sh
+# ログを確認
+docker logs -f cp-lt-local
+
+# 停止
+docker stop cp-lt-local
+
+# 再開
+docker start cp-lt-local
+
+# コンテナを削除
+docker rm cp-lt-local
+```
+
+データは`cp-lt-local-data`に保存されます。
+
+コンテナを再作成する場合は、同じVolumeを指定してください。
+
+ローカルLANでの利用方法や、環境変数の詳細は以下を参照してください。
+
+- [クイックスタート](https://outline-wiki.pitamai.com/doc/44kv44kk44od44kv44k544k44o844oi-XaqRhNHMQ3)
+- [システム要件](https://outline-wiki.pitamai.com/doc/44k344k544og44og6kab5lu2-tCTivU42xM)
+- [環境変数・設定](https://outline-wiki.pitamai.com/doc/huan-jing-bian-shu-she-ding-YOr0P8c8HB)
+
+## 本番環境への導入
+
+CP-LTはDockerやRailwayなどの環境で運用できます。
+
+本番環境では、以下の要件を満たしてください。
+
+| 項目 | 要件 |
 | --- | --- |
-| ログを追う | `docker compose logs -f server` |
-| 環境変数の変更を反映 | `docker compose up -d` |
-| コード更新後に再ビルド | `docker compose up -d --build` |
-| コンテナを停止・削除 | `docker compose down` |
+| HTTPS | 公開URLではHTTPSを使用 |
+| インスタンス数 | 1インスタンス |
+| データベース | SQLite |
+| 永続ストレージ | `/data`を永続化 |
+| WebSocket | `/ws`への接続を転送 |
+| 稼働確認 | `/api/health` |
+| 秘密鍵 | 再デプロイ後も同じ値を保持 |
 
-## Cloudflare Turnstile（任意）
+本番環境では、`BETTER_AUTH_URL`を実際の公開HTTPSオリジンに設定してください。
 
-ルートの `.env` で設定します。既定は無効です。
+### Dockerによる運用
+
+Dockerで本番環境を構築する場合は、永続Volumeを用意し、HTTPSリバースプロキシの背後で運用することを推奨します。
+
+リバースプロキシにはCaddyやNginxなどを使用できます。
+
+リバースプロキシはWeb画面、API、WebSocketを同じ公開オリジンで提供し、WebSocketのアップグレードを適切に処理する必要があります。
+
+[Dockerによる本番導入手順](https://outline-wiki.pitamai.com/doc/5pys55wq55kw5akd44g444gu5bco5ywl-DvQbW62lzu)
+
+### Railwayによる運用
+
+Railwayでは、リポジトリの`Dockerfile`を使用してデプロイできます。
+
+- GitHubリポジトリをサービスに接続する
+- 永続Volumeを作成し、`/data`にマウントする
+- 必要な環境変数を設定する
+- 公開ドメインを設定する
+- Healthcheckを`/api/health`に設定する
+- レプリカ数を1にする
+
+SQLiteを使用するため、外部のデータベースサービスは不要です。
+
+[Railwayを含む本番導入手順](https://outline-wiki.pitamai.com/doc/5pys55wq55kw5akd44g444gu5bco5ywl-DvQbW62lzu)
+
+### Cloudflareとの併用
+
+Cloudflareのプロキシを経由して運用する場合は、HTTPSの適切な設定とWebSocketの転送を確認してください。
+
+CP-LTでは、Cloudflareとの共有秘密値を使用することで、`CF-Connecting-IP`を接続元IPの判定に利用できます。
+
+その場合は、サーバー側の`CLOUDFLARE_ORIGIN_SECRET`とCloudflareの`X-Origin-Secret`ヘッダーを対応させます。
+
+この設定は接続元IP判定のための仕組みであり、オリジンへの直接アクセスを遮断するものではありません。必要に応じてファイアウォール等を別途設定してください。
+
+詳しくは[本番環境への導入](https://outline-wiki.pitamai.com/doc/5pys55wq55kw5akd44g444gu5bco5ywl-DvQbW62lzu)を参照してください。
+
+## セキュリティ
+
+### 認証・認可
+
+CP-LTでは、管理者と一般利用者で認証方式を分けています。
+
+| 対象 | 認証方式 |
+| --- | --- |
+| 管理者 | ユーザーID・パスワード |
+| 登壇者 | 匿名入場・任意のPIN認証 |
+| 参加者 | 匿名入場・任意のPIN認証 |
+
+管理者認証にはBetter Authを使用しています。
+
+入場用PINは開催ごとに生成される6桁の数字で、登壇者と参加者に共通です。
+
+PIN認証の無効化も可能ですが、公開イベントでは参加対象者や運用方針に合わせて適切な入場制限を検討してください。
+
+### 投稿制限
+
+- コメントは最大25文字
+- 空白のみの投稿は禁止
+- 原則としてIPと入場セッションの組み合わせごとに1秒に1件まで
+- PIN認証は5回失敗すると5分間制限
+
+これらの制限は、不正利用や過剰な投稿を軽減するためのものです。
+
+### Cloudflare Turnstile
+
+Cloudflare Turnstileを任意で有効化できます。
 
 ```dotenv
-TURNSTILE_ENABLED=false
+TURNSTILE_ENABLED=true
 TURNSTILE_SITE_KEY=
 TURNSTILE_SECRET_KEY=
 ```
 
-有効にする場合はCloudflareでManagedウィジェットを作成し、使用するホスト名を登録します。両方のキーを設定して `TURNSTILE_ENABLED=true` にし、Composeなら `docker compose up -d --build` で反映します。秘密鍵はサーバー専用です。
+本番環境では、実際のホスト名に対応したサイトキーと秘密鍵を使用してください。
 
-管理者ログイン（`admin_login`）と新規入場（`room_entry`）で検証します。PIN不要・管理者免除時も対象です。検証失敗時は新規認証を止めます。有効な入場セッションでの再訪、投稿、WS再接続は既存の権限を使います。
+開発サーバーではCloudflare公式のテストキーを使用できますが、Dockerなどの本番ビルドではテストキーを利用できません。
 
-Nitroの開発サーバー（`pnpm dev` または `pnpm server:dev`）では [公式テストキー](https://developers.cloudflare.com/turnstile/troubleshooting/testing/) を利用できます。成功例はサイトキー `1x00000000000000000000AA`、秘密鍵 `1x0000000000000000000000000000000AA` です。開発時に両方がダミーキーの場合のみ、Cloudflareのテスト専用応答（example.com・action省略）を受け付けます。本番ビルドはテストキーを拒否します。有効時はどの環境でも両方のキーが必須です。
+[Cloudflare Turnstileの公式ドキュメント](https://developers.cloudflare.com/turnstile/)
 
-## 発表場を使う
+## データの取り扱い
 
-1. **管理者** は [管理画面](http://localhost:8080/admin) に `ADMIN_USERNAME` と `ADMIN_PASSWORD` でログインします。「全般」で「開催開始」→「適用」と進み、確認ダイアログで確定します。
-2. **管理者** はPIN認証が有効なら「入場用PIN」で6桁のPINを確認し、参加者に共有します。ログイン中の管理者はPIN入力を免除されます。
-3. **登壇者** は [プレイヤー](http://localhost:8080/rooms/1/player) に入場し、画面共有で発表資料のウィンドウを選びます。プレイヤーを全画面表示すると、資料の上にコメントが流れます。
-4. **参加者** は [コメント投稿画面](http://localhost:8080/rooms/1/post) から投稿します。手元で試す場合は別ブラウザやプライベートウィンドウを使うと、参加者のPIN入力も確認できます。
-5. **管理者** は「全般」で「開催終了」→「適用」と進みます。登壇者と参加者の入場権限が失効し、画面共有が停止してコメント履歴が消えます。
+CP-LTでは、データの性質に応じてSQLiteとサーバーメモリを使い分けています。
 
-### 同じLANのスマホやPCから開く
+| データ | 保存先 | 主な扱い |
+| --- | --- | --- |
+| 開催設定 | SQLite | 再起動後も保持 |
+| 管理者認証情報 | SQLite | 永続保存 |
+| 入場セッション | SQLite | 有効期間内に保持 |
+| 暗号化済みPIN | SQLite | 開催中の認証に使用 |
+| コメント本文 | メモリ | 最新100件まで保持 |
+| WebSocket接続 | メモリ | 再起動時に失われる |
+| 登壇枠 | メモリ | 再起動時に失われる |
+| 画面収録映像 | 登壇者のブラウザ内 | CP-LTサーバーには保存しない |
 
-標準のCompose設定ではホストPCだけが接続できます。家庭内LANでも使う場合は、ルートの `.env` に次の2行を追加し、`LAN_IP` をホストPCのLAN側IPv4アドレスに合わせます。
+コメント本文はSQLiteに保存されず、開催終了時またはサーバー再起動時に消去されます。
 
-```dotenv
-LAN_IP=192.168.0.16
-COMPOSE_FILE=compose.yaml;compose.lan.yaml
-```
+CP-LTには、過去の開催のコメントを復元・エクスポートする機能はありません。
 
-Windows以外ではファイルの区切りに `:` を使います。`docker compose up -d` で反映すると、[compose.lan.yaml](compose.lan.yaml) がlocalhostに加えて指定IPにも同じポートを公開し、HTTPとWebSocketの許可リストに追加します。コンテナの再作成時は接続が切れ、メモリ上のコメント履歴と登壇枠が消えます。
+ただし、外部の会議アプリなどでプレイヤーの映像を録画した場合、画面に表示されたコメントが録画に含まれることがあります。
 
-`HOST_PORT=8080` の例では、同じネットワークの端末から `http://192.168.0.16:8080/rooms/1/post` を開けます。IPが変わったら `LAN_IP` を更新して再度反映してください。LAN側のHTTP接続では画面共有に制約があるため、登壇者はホストPCのlocalhost、またはHTTPSで利用してください。
+### 単一インスタンスでの運用
 
-### 運用時の挙動
+> ここらへんは要改善します。
 
-| 項目 | 動作 |
+コメント履歴、登壇枠、接続情報などはサーバーメモリに保持されています。
+
+SQLiteを共有しても、複数のアプリケーションインスタンス間でこれらの状態は同期されません。
+
+そのため、**本番環境では必ず単一インスタンスで運用してください。**
+
+サーバー再起動時にはメモリ上の情報が失われるため、開催中のデプロイや再起動は避けることを推奨します。
+
+バックアップ・アップデートについては、[運用・アップデートガイド](https://outline-wiki.pitamai.com/doc/6ygl55so44o744ki44od44ox44oh44o844oi-YB6VYwdlnP)を参照してください。
+
+## 開発環境
+
+CP-LTはpnpm Workspaceを使用したモノレポ構成です。
+
+### 技術スタック
+
+| 分野 | 技術 |
 | --- | --- |
-| コメント | 最大25文字。空白のみは不可。IPと入場セッションの組み合わせごとに1秒に1件まで |
-| PIN | IPとブラウザCookieの組み合わせごとに5回失敗すると5分間制限。再生成・認証の再有効化で既存の入場権限が失効 |
-| 登壇枠 | 通信切断時は3秒間隔で再接続。復帰猶予は最長30秒。明示退出・強制退室時は即時解放 |
-| SQLite | 開催設定、暗号化したPIN、認証・入場セッション、PIN試行状態を保存 |
-| メモリ | 最新100件のコメント、接続、登壇枠を保持。サーバー再起動時に消えるため、単一インスタンスで運用 |
+| フロントエンド | Vue 3、Vite、Vue Router (SPA) |
+| 言語 | TypeScript |
+| UI・スタイル | XP.css、SCSS |
+| バックエンド | Nitro v3、H3 v2 |
+| リアルタイム通信 | CrossWS |
+| 認証 | Better Auth |
+| ORM | Drizzle ORM |
+| データベース | SQLite |
+| テスト | Vitest |
+| 実行環境 | Node.js 24 |
+| パッケージ管理 | pnpm v12 |
 
-Composeでは名前付きボリューム `sqlite` の `/data/cp-lt.sqlite` を使います。通常のコンテナ再作成ではボリュームを再利用します。`docker compose down -v` は保存したDBも削除します。
+### ディレクトリ構成
 
-## ローカル開発
+```text
+web-comment-viewer/
+├── apps/
+│   ├── web/             # Vueフロントエンド
+│   └── server/          # Nitroサーバー
+├── packages/
+│   └── shared/          # 共通型など
+├── tests/               # テスト
+├── Dockerfile
+├── .env.example
+├── package.json
+└── pnpm-workspace.yaml
+```
 
-Node.js 24系とpnpm 12.16.1を使います。ルートの `.env` に上記の認証情報を設定し、開発時のブラウザURLに合わせます。Dockerと開発環境を併用する場合は、次のように両方のオリジンを登録できます。
+### 開発サーバーの起動
+
+Node.js 24系とpnpmを用意してください。
+
+`.env.example`を`.env`としてコピーし、以下のように設定します。
 
 ```dotenv
-HOST_PORT=8080
-BETTER_AUTH_URL=http://localhost:8080
-ADDITIONAL_TRUSTED_ORIGINS=http://localhost:5173
+BETTER_AUTH_URL=http://localhost:5173
+
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD=
+
+BETTER_AUTH_SECRET=
+VENUE_ENCRYPTION_KEY=
+
+DATABASE_URL=file:./data/cp-lt.sqlite
+
+TURNSTILE_ENABLED=false
 ```
+
+管理者パスワードと秘密鍵を設定したうえで、次のコマンドを実行します。
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-[開発画面](http://localhost:5173/) を開きます。Viteが `/api` と `/ws` をNitro（3000番）へ転送します。SQLiteの既定の保存先は `apps/server/data/cp-lt.sqlite` です。起動時にマイグレーションと管理者情報の同期を行います。
+フロントエンドは次のURLで起動します。
 
-### コマンド
+**http://localhost:5173/**
+
+開発時は、ViteからNitroへAPIとWebSocketのリクエストが転送されます。
+
+### 主なコマンド
 
 | コマンド | 内容 |
 | --- | --- |
-| `pnpm web:dev` / `pnpm server:dev` | Vite / Nitroを個別に起動。どちらも `--host` 付き |
-| `pnpm typecheck` | Web、サーバー、共有型、テストを型チェック |
-| `pnpm build` | Vueをビルド後、Nitroの `apps/server/.output` に統合 |
-| `pnpm test` | 本番ビルド後にVitestを実行 |
-| `pnpm exec vitest run` | 直近のビルドを使ってテストのみ実行 |
-| `pnpm db:auth:generate` | Better Authのスキーマを生成 |
-| `pnpm db:generate` / `pnpm db:migrate` | Drizzleのマイグレーションを生成 / 適用 |
+| `pnpm dev` | 開発サーバーを起動 |
+| `pnpm build` | 本番ビルド |
+| `pnpm typecheck` | 型チェック |
+| `pnpm test` | ビルドとテストを実行 |
+| `pnpm web:dev` | Web側を個別に起動 |
+| `pnpm server:dev` | Nitro側を個別に起動 |
+| `pnpm db:generate` | DBマイグレーションを生成 |
+| `pnpm db:migrate` | DBマイグレーションを適用 |
 | `pnpm db:studio` | Drizzle Studioを起動 |
 
-[統合テスト](tests/production.test.mts) は一時DBと空きポートでNitroを起動し、画面配信、入場、投稿、WebSocket、権限失効を確認します。[登壇枠のテスト](tests/presenter-slot.test.ts) は仮想タイマーで復帰期限を検証します。
+DBマイグレーションと管理者設定の同期は、サーバー起動時にも実行されます。
 
-### 環境変数
+開発に関する詳細は[開発者向けガイド](https://outline-wiki.pitamai.com/doc/6zal55m66icf5zcr44gr44ks44kk44oj77yi5bel5lql5lit77yj-0DL0odNfB0)を参照してください。
 
-Composeはルートの `.env` を読み、[compose.yaml](compose.yaml) の `environment` にある値をコンテナへ渡します。ローカルのNitroとDrizzleは、プロセス環境変数、`apps/server/.env`、ルートの `.env` の順に設定を優先します。
+## 既知の制約
 
-| 変数 | 用途・制約 |
-| --- | --- |
-| `HOST_PORT` | Composeのホスト側ポート。省略時は3000。コンテナ内は3000固定 |
-| `BETTER_AUTH_URL` | ブラウザからアクセスする基本オリジン。スキーム・ホスト・ポートを合わせる |
-| `ADDITIONAL_TRUSTED_ORIGINS` | HTTPとWebSocketで追加許可するオリジンをカンマ区切りで指定 |
-| `BETTER_AUTH_SECRET` | Better Auth用の秘密値。32文字以上 |
-| `VENUE_ENCRYPTION_KEY` | PIN暗号化用の鍵。16進数64桁 |
-| `ADMIN_USERNAME` | 管理者ID。英数字、ピリオド、アンダースコアで3〜30文字 |
-| `ADMIN_PASSWORD` | 管理者パスワード。変更を起動時に同期し、既存の管理者セッションを失効 |
-| `ADMIN_SESSION_EXPIRES_IN` | 管理セッションの有効期間。既定43200秒 |
-| `ADMIN_SESSION_UPDATE_AGE` | セッション更新間隔。既定3600秒。有効期間より短く設定 |
-| `DATABASE_URL` | ローカルのSQLite接続先。相対パスは `apps/server` が基準。Composeでは固定 |
-| `LOG_LEVEL` | Pinoのログレベル。Composeで使う場合は `environment` に追加 |
-| `CLOUDFLARE_ORIGIN_SECRET` | Cloudflare と共有するサーバー専用の秘密値（任意） |
+### 画面収録
 
-## Cloudflare と Railway での接続元 IP 判定
+ブラウザの画面収録API（`getDisplayMedia`）を使用するため、ブラウザやOSの制約を受けます。
 
-1. Railway の `BETTER_AUTH_URL` を公開 URL（例 `https://lt.example.com`）に合わせ、Cloudflare で対象ドメインのプロキシを有効にする。
-2. `openssl rand -hex 32` などで環境ごとに秘密値を生成し、Railway のサーバー変数 `CLOUDFLARE_ORIGIN_SECRET` に保存する。ブラウザ用の変数やログには含めない。
-3. Cloudflare の [Request Header Transform Rules](https://developers.cloudflare.com/rules/transform/request-header-modification/) で対象ホストだけに適用するルールを作る。例は `(http.host eq "lt.example.com")`。リクエストの `X-Origin-Secret` を **Set static** で同じ秘密値に上書きする。変更時は両方を更新する。
-4. 公開 URL で管理者ログインとコメント投稿を確認する。同じ Wi-Fi で別々に入場した端末が同時に投稿でき、同じ IP で入場 Cookie を共有するタブから 1 秒未満に再投稿すると HTTP 429 になることを確認する。管理者ログインの制限は IP 単位のまま。
+macOSやLinuxの一部環境では、共有する画面やウィンドウ、描画状態によって、収録した映像が停止する場合があります。
 
-投稿制限と認証では、秘密値が設定済みでヘッダーと一致した場合に限り、[CF-Connecting-IP](https://developers.cloudflare.com/fundamentals/reference/http-headers/#cf-connecting-ip) の単一の IPv4 または IPv6 を使う。未設定・不一致・ヘッダー欠落・不正な IP の場合は Nitro への直接の接続元を使う。ローカルと LAN では空欄でよい。
+CP-LTでは、以下の機能を用意しています。
 
-従来の `TRUSTED_PROXY_IP` と `TRUST_CF_CONNECTING_IP` は廃止。転送元の判定に `X-Forwarded-For` は使わない。直接アクセスは遮断されないため、不要な Railway 公開ドメインは削除する。設定が一致しないと複数の利用者が同じプロキシ IP として制限されることがある。
+- 画面収録の動作確認
+- 収録映像の状態確認
+- 画面の再共有
+- 小窓による表示補助
+- 画質や共有対象の設定
 
-## トラブルシューティング
+発表前に実際の端末とブラウザで動作確認することを推奨します。
 
-| 症状 | 確認すること |
-| --- | --- |
-| `required variable ADMIN_PASSWORD is missing a value` | ルートの `.env` で必須項目を埋め、`docker compose config --quiet` で確認 |
-| ポートが使用中 | Composeでは `HOST_PORT` を空きポートに変更し、許可するオリジンも更新。開発時はNitroの3000番を確保 |
-| 入場時に403 | `PIN_REQUIRED` はPIN入力待ち。入力画面に進まない場合はブラウザのURLと許可オリジンを照合 |
-| 画面共有を開始できない | 画面共有に対応したブラウザでHTTPSまたはlocalhostから開き、共有を許可 |
-| 登壇者が入室中と表示される | 管理画面の「状態」で接続・復帰待ちを確認。必要に応じて強制退室を実行 |
+これらの機能は、すべての環境で画面収録の継続を保証するものではありません。
 
-## リリース
+### 複数登壇者
 
-[Release Please](https://github.com/googleapis/release-please-action) が `main` への push 時にコミットを集計し、リリース対象の変更があればリリース PR を作成・更新します。
-Squash マージする場合は、マージ後のコミットタイトルに `fix:`（パッチ）、`feat:`（マイナー）、`feat!:`（破壊的変更、メジャー）などを使います。`chore:` だけでは通常 PR は作成されません。
+同時に使用できる登壇枠は1つです。
 
-導入時の `1.0.0` を起点とし、初回は `release-please-config.json` の `bootstrap-sha` より後の変更を対象にします。
-リリース PR で `CHANGELOG.md` とルート・web・server・shared のバージョンを確認し、マージすると `vX.Y.Z` タグと GitHub Release が作成されます。npm への公開は行いません。
+複数の登壇者が同時にプレイヤーを利用することはできません。
 
-PR 作成が権限エラーになる場合は、GitHub の Settings → Actions → General → Workflow permissions で **Allow GitHub Actions to create and approve pull requests** が有効か確認してください。
+前の登壇者が退出してから、次の登壇者が入室してください。
+
+### 配信機能
+
+CP-LT自体は発表映像や音声を配信しません。
+
+オンラインイベントではZoomなどの会議アプリを併用してください。
+
+## ドキュメント
+
+利用方法や環境構築、運用に関する詳細はOutline Wikiにまとめています。
+
+### 利用者向け
+
+- [利用ガイド](https://outline-wiki.pitamai.com/doc/5yip55so44ks44kk44oj-m1p3xTZuHc)
+- [はじめに](https://outline-wiki.pitamai.com/doc/44gv44gy44kb44gr-FBRVcYh29m)
+- [参加者向け](https://outline-wiki.pitamai.com/doc/5yc5yqg6icf5zcr44gr-aTDvVmSOam)
+- [登壇者向け](https://outline-wiki.pitamai.com/doc/55m75aoh6icf5zcr44gr-j9Oxigy35F)
+- [管理者向け](https://outline-wiki.pitamai.com/doc/566h55cg6icf5zcr44gr-tkZ82X3jEw)
+- [よくある質問](https://outline-wiki.pitamai.com/doc/44ki44gp44gc44kl6loq5zwp-gtzh3aWkSL)
+
+### 導入・運用
+
+- [導入・運用ガイド](https://outline-wiki.pitamai.com/doc/5bco5ywl44o76ygl55so44ks44kk44oj-9Q6bdKpc4U)
+- [システム要件](https://outline-wiki.pitamai.com/doc/44k344k544og44og6kab5lu2-tCTivU42xM)
+- [クイックスタート](https://outline-wiki.pitamai.com/doc/44kv44kk44od44kv44k544k44o844oi-XaqRhNHMQ3)
+- [本番環境への導入](https://outline-wiki.pitamai.com/doc/5pys55wq55kw5akd44g444gu5bco5ywl-DvQbW62lzu)
+- [環境変数・設定](https://outline-wiki.pitamai.com/doc/huan-jing-bian-shu-she-ding-YOr0P8c8HB)
+- [運用・アップデート](https://outline-wiki.pitamai.com/doc/6ygl55so44o744ki44od44ox44oh44o844oi-YB6VYwdlnP)
+
+### 開発者向け
+
+- [開発者向けガイド](https://outline-wiki.pitamai.com/doc/6zal55m66icf5zcr44gr44ks44kk44oj77yi5bel5lql5lit77yj-0DL0odNfB0)
+- [アーキテクチャ](https://outline-wiki.pitamai.com/doc/44ki44o844kt44og44kv44ob44oj-Kx6yhOAO05)
+- [開発環境](https://outline-wiki.pitamai.com/doc/kai-fa-huan-jing-Vw1ELwf44j)
+- [コントリビューション](https://outline-wiki.pitamai.com/doc/44kz44oz44oi44oq44ot44ol44o844k344on44oz-9nztDc5tb6)
+
+## コントリビューション
+
+バグ報告や改善提案、Pull Requestを歓迎します。
+
+不具合を報告する場合は、使用環境、再現手順、期待する動作と実際の動作を記載してください。
+
+画面収録に関する問題では、アプリ内の「画面収録の動作確認」から取得した診断結果も参考になります。
+
+報告には管理者パスワード、入場用PIN、秘密鍵などの機密情報を含めないでください。
+
+- [Issues](https://github.com/otusoa/web-comment-viewer/issues)
+- [Pull Requests](https://github.com/otusoa/web-comment-viewer/pulls)
+
+## 原作・謝辞
+
+本プロジェクトは、[yuito-it/discord-comment-viewer](https://github.com/yuito-it/discord-comment-viewer) に着想を得て開発しています。
+
+Discordへの依存を取り除き、Vue 3とNitroを中心としたWebアプリケーションとして構成しています。
+
+元プロジェクトの開発者および関連するオープンソースソフトウェアの開発者に感謝します。
+
+## 特許・権利関係について
+
+本アプリは、コメント表示・配信に関連する第三者の特許権を考慮し、以下の設計方針を採用しています。
+
+- 動画の配信・保存を行わない
+- 画面収録した映像は登壇者のブラウザ内で処理する
+- コメントと動画の再生時間を関連付けない
+- コメントの垂直方向の表示位置を乱数で決定する
+- コメント間の衝突判定、追いつき判定、重複回避のための表示位置制御を行わない
+
+本アプリは、LTや勉強会などにおけるリアルタイムなコミュニケーションを目的としています。
+
+これらの設計方針は、第三者の特許権その他の権利を侵害しないことを保証するものではありません。
+
+詳細は[ライセンス・権利関係](https://outline-wiki.pitamai.com/doc/44op44kk44k744oz44k544o75qip5yip6zai5lc-lp08gVqlSM)を参照してください。
 
 ## ライセンス
 
-本ソフトウェアはMIT Licenseのもとで公開しています。著作権表示、許諾条件および免責事項は [LICENSE](LICENSE) を参照してください。外部ライブラリには、それぞれのライセンスが適用されます。
+本プロジェクトは[MIT License](LICENSE)で公開しています。
 
-開発サーバー起動時とビルド時に、[生成スクリプト](apps/web/scripts/generate-licenses.ts) が `pnpm -r licenses list --prod --json` を実行します。Web・サーバーの直接依存と間接依存を名前とバージョンでまとめ、同梱の著作権表示・ライセンス本文を `apps/web/public/licenses.json` に出力します。生成物はGit管理対象外です。
-
-`/pub/license` から検索・閲覧できます。依存を変更したら開発サーバーを再起動するか、再ビルドしてください。OS別の依存により収集結果は異なります。本文や種別が欠ける場合はビルドログの `[licenses]` 警告と配布元を確認してください。
-
-本体はルートの `package.json` の `license` と、ルートに置いた `LICENSE` や `NOTICE` などを参照します。
-
-## ディレクトリ構成
-
-- [apps/web](apps/web) — Vue 3、Vite、Vue Router、XP.css。共通の配色とフォントは [theme.scss](apps/web/src/styles/theme.scss) で管理
-- [apps/server](apps/server) — Nitro 3、H3、CrossWS、Better Auth、Drizzle、SQLite
-- [packages/shared](packages/shared/src/index.ts) — APIとWebSocketの共有型
-- [tests](tests) — Vitestによる統合テストと単体テスト
-- [Dockerfile](Dockerfile) — VueとNitroをビルドし、実行用イメージに成果物とマイグレーションを配置
+©2026 Eita Kobayashi
