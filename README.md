@@ -192,6 +192,16 @@ Composeはルートの `.env` を読み、[compose.yaml](compose.yaml) の `envi
 | 画面共有を開始できない | 画面共有に対応したブラウザでHTTPSまたはlocalhostから開き、共有を許可 |
 | 登壇者が入室中と表示される | 管理画面の「状態」で接続・復帰待ちを確認。必要に応じて強制退室を実行 |
 
+## リリース
+
+[Release Please](https://github.com/googleapis/release-please-action) が `main` への push 時にコミットを集計し、リリース対象の変更があればリリース PR を作成・更新します。
+Squash マージする場合は、マージ後のコミットタイトルに `fix:`（パッチ）、`feat:`（マイナー）、`feat!:`（破壊的変更、メジャー）などを使います。`chore:` だけでは通常 PR は作成されません。
+
+導入時の `1.0.0` を起点とし、初回は `release-please-config.json` の `bootstrap-sha` より後の変更を対象にします。
+リリース PR で `CHANGELOG.md` とルート・web・server・shared のバージョンを確認し、マージすると `vX.Y.Z` タグと GitHub Release が作成されます。npm への公開は行いません。
+
+PR 作成が権限エラーになる場合は、GitHub の Settings → Actions → General → Workflow permissions で **Allow GitHub Actions to create and approve pull requests** が有効か確認してください。
+
 ## ライセンス
 
 本ソフトウェアはMIT Licenseのもとで公開しています。著作権表示、許諾条件および免責事項は [LICENSE](LICENSE) を参照してください。外部ライブラリには、それぞれのライセンスが適用されます。
