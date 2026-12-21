@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 
-defineProps<{ text: string }>()
+const props = defineProps<{ text: string; minDuration?: number }>()
 const emit = defineEmits<{ end: [] }>()
 
 const element = ref<HTMLElement>()
@@ -12,9 +12,12 @@ onMounted(() => {
   const comment = element.value
   if (!comment) return
 
-  // 長いコメントも末尾まで同じ速度で流す。
-  const distance = comment.ownerDocument.documentElement.clientWidth + comment.offsetWidth
-  comment.style.animationDuration = `${distance / pixelsPerSecond}s`
+  // 小窓では短いコメントも読めるように最低表示時間を設ける。
+  const width = comment.parentElement?.clientWidth ?? comment.ownerDocument.documentElement.clientWidth
+  const distance = width + comment.offsetWidth
+  // 計測時に再生時間が未設定のまま animationend が発生するのを防ぐ。
+  comment.style.animationDuration = `${Math.max(props.minDuration ?? 0, distance / pixelsPerSecond)}s`
+  comment.classList.add('running')
 })
 </script>
 
@@ -39,13 +42,20 @@ onMounted(() => {
   padding-inline: 0.1em;
   font: bold var(--danmaku-size) / 1.2 var(--danmaku-font);
   color: var(--danmaku-color);
-  -webkit-text-stroke: 4px var(--danmaku-outline);
+  -webkit-text-stroke: var(--danmaku-stroke, 4px) var(--danmaku-outline);
   paint-order: stroke fill;
-  animation: fly-across linear both;
+  visibility: hidden;
+}
+
+.danmaku.running {
+  visibility: visible;
+  animation-name: fly-across;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
 }
 
 @keyframes fly-across {
-  from { transform: translateX(100vw); }
+  from { transform: translateX(var(--danmaku-travel, 100vw)); }
   to { transform: translateX(-100%); }
 }
 </style>
