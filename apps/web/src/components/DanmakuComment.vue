@@ -13,7 +13,7 @@ onMounted(() => {
   if (!comment) return
 
   // 長いコメントも末尾まで同じ速度で流す。
-  const distance = window.innerWidth + comment.offsetWidth
+  const distance = comment.ownerDocument.documentElement.clientWidth + comment.offsetWidth
   comment.style.animationDuration = `${distance / pixelsPerSecond}s`
 })
 </script>

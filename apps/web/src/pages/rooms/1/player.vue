@@ -15,7 +15,15 @@ import CaptureSettingsDialog from '../../../components/CaptureSettingsDialog.vue
 
 const comments = ref<Comment[]>([])
 const emit = defineEmits<{ reauth: []; closed: []; kicked: [] }>()
-const { status: connectionStatus, admitted } = useCommentSocket(comment => comments.value.push(comment))
+const pipComments = ref<Comment[]>([])
+const pip = shallowRef<Window>()
+const pipApi = (window as Window & {
+  documentPictureInPicture?: { requestWindow(options: { width: number; height: number }): Promise<Window> }
+}).documentPictureInPicture
+const { status: connectionStatus, admitted } = useCommentSocket(comment => {
+  comments.value.push(comment)
+  if (pip.value) pipComments.value.push(comment)
+})
 const deniedReason = computed(() => {
   if (connectionStatus.value === '入室不可') return 'ほかの人が入室中です！'
   if (connectionStatus.value === '復帰期限切れ') return '登壇枠の復帰期限が切れました。もう一度入室してください。'
@@ -71,8 +79,40 @@ function finishExit(leave: boolean) {
   confirmExit.value = undefined
 }
 
+function closePip() {
+  const popup = pip.value
+  pip.value = undefined
+  pipComments.value = []
+  popup?.close()
+}
+
+async function togglePip() {
+  if (pip.value) return closePip()
+  if (!pipApi || !stream.value) return
+  const current = stream.value
+  try {
+    const popup = await pipApi.requestWindow({ width: 640, height: 360 })
+    if (stream.value !== current || !player.value) return popup.close()
+    pip.value = popup
+    popup.addEventListener('pagehide', () => {
+      if (pip.value === popup) {
+        pip.value = undefined
+        pipComments.value = []
+      }
+    }, { once: true })
+    popup.document.title = 'だんまくん'
+    for (const style of document.querySelectorAll('style, link[rel="stylesheet"]')) {
+      popup.document.head.append(style.cloneNode(true))
+    }
+  } catch {
+    closePip()
+    error.value = '小窓を開けませんでした。'
+  }
+}
+
 watch(stream, current => {
   if (!current) {
+    closePip()
     minimized.value = false
     moved.value = false
   }
@@ -96,6 +136,7 @@ async function toggleFullscreen() {
 }
 
 function endPresentation() {
+  closePip()
   finishExit(false)
   stopCapture()
   comments.value = []
@@ -140,6 +181,13 @@ function removeComment(id: string) {
   </main>
 
   <main v-else ref="player" class="player" aria-label="登壇者" @fullscreenchange="syncFullscreen">
+    <Teleport v-if="pip" :to="pip.document.body">
+      <div class="player pip">
+        <video :srcObject="stream" autoplay muted playsinline></video>
+        <DanmakuComment v-for="comment in pipComments" :key="comment.id" :text="comment.text"
+          @end="pipComments = pipComments.filter(item => item.id !== comment.id)" />
+      </div>
+    </Teleport>
     <video ref="video" autoplay muted playsinline aria-label="画面収録映像" @dblclick="toggleFullscreen"></video>
     <DanmakuComment v-for="comment in comments" :key="comment.id" :text="comment.text"
       @end="removeComment(comment.id)" />
@@ -158,8 +206,10 @@ function removeComment(id: string) {
         <p>「画面収録開始」から共有する画面を選んでください。（このウィンドウは動かせます）</p>
         <p>なお、<a href="#" @click.prevent="minimized = !minimized">最小化ボタンで最小化し、発表することをおすすめします</a>。</p>
       </template>
+      <p v-if="pip" class="pip-hint">配信先では小窓を共有してください。小窓の映り込みを防ぐには、収録元に発表用のウィンドウを選んでください。</p>
       <div class="actions">
         <CaptureSettingsDialog :capture="capture" />
+        <XpButton v-if="stream && pipApi" @click="togglePip">{{ pip ? '小窓を閉じる' : '小窓で表示' }}</XpButton>
         <XpButton @click="toggleFullscreen">
           {{ fullscreen ? '全画面を終了' : '全画面' }}
         </XpButton>
@@ -195,6 +245,14 @@ progress {
   place-items: center;
   overflow: hidden;
   background: var(--xp-success);
+}
+
+.pip {
+  background: black;
+}
+
+.pip-hint {
+  max-width: 26rem;
 }
 
 video {
