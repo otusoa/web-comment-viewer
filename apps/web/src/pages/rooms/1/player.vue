@@ -46,6 +46,7 @@ const capture = useScreenCapture((options, surface) => {
   if (options.autoPip && !isFirefox) void openPip(true)
 })
 const { stream, video, selecting, error, captureWarning, stopCapture } = capture
+const dialogCapture = { ...capture, startCapture }
 
 async function startCapture() {
   if (selecting.value) return
@@ -127,8 +128,11 @@ const hideMirror = ref(false)
 // 最大化した資料の下に露出するタスクバー領域だけ、元タブの映像から除く。
 const mainVideoInset = computed(() => {
   if (!needsMirrorGuard.value || !pip.value || !fullscreen.value) return undefined
-  const bottom = Math.max(0, screen.height - screen.availHeight)
-  return bottom ? `inset(0 0 ${bottom}px)` : undefined
+  // 全画面ウィンドウの上端を基準に、上部パネルの分を差し引く。
+  if (!('availTop' in screen) || typeof screen.availTop !== 'number') return undefined
+  const top = screen.availTop - window.screenY
+  const bottom = screen.height - screen.availHeight - top
+  return top >= 0 && bottom > 0 ? `inset(0 0 ${bottom}px)` : undefined
 })
 
 watch([stream, pip], ([current, popup], _, cleanup) => {
@@ -259,8 +263,8 @@ watch(stream, (current, previous) => {
   } else {
     const options = capture.applied.value
     minimized.value = options.autoMinimize
-    if (!previous && !wasFullscreen && !needsMirrorGuard.value && options.autoFullscreen && !document.fullscreenElement) {
-      if (shouldFocusSource(options.focusSource, current.getVideoTracks()[0]?.getSettings().displaySurface)) {
+    if (!previous && !wasFullscreen && sharedSurface.value !== 'monitor' && options.autoFullscreen && !document.fullscreenElement) {
+      if (shouldFocusSource(options.focusSource, sharedSurface.value)) {
         fullscreenFallback.value = true
       } else {
         void enterFullscreen(true)
@@ -424,7 +428,7 @@ function removeComment(id: string) {
           v-if="needsMirrorGuard">小窓が繰り返し映る場合は、別のモニターに移動してください。</template></p>
       <p v-else-if="stream && canOpenPip && !openingPip" class="pip-hint">「小窓で表示」を押すと、コメント付きの映像が開きます。</p>
       <div class="actions">
-        <CaptureSettingsDialog :capture="capture" presenter />
+        <CaptureSettingsDialog :capture="dialogCapture" presenter />
         <XpButton v-if="stream && canOpenPip" :disabled="openingPip" @click="pip ? closePip() : openPip()">{{ pip ? '小窓を閉じる'
           :
           '小窓で表示' }}</XpButton>
