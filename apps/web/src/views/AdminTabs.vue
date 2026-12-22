@@ -132,9 +132,9 @@ async function copyRoom(room: Room, withText: boolean) {
   if (withText) {
     if (!venue.value.isOpen) return
     const result = pinEnabled ? await request<AdminPin>('pin') : undefined
-    if (!current()) return
-    if (result && result.revision !== revision) {
-      await refresh()
+    if (tab.value !== 'invite') return
+    if (venue.value.revision !== revision || (result && result.revision !== revision)) {
+      if (venue.value.revision === revision) await refresh()
       if (tab.value === 'invite') error.value = '設定が更新されました。もう一度コピーしてください。'
       return
     }
