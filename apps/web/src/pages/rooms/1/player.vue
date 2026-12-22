@@ -400,9 +400,8 @@ function removeComment(id: string) {
         </div>
       </div>
     </Teleport>
-    <video ref="video" :class="{ concealed: hideMirror }" :style="{ clipPath: mainVideoInset }"
-      autoplay muted playsinline :disablePictureInPicture="!!pipApi"
-      aria-label="画面収録映像" @dblclick="toggleFullscreen"></video>
+    <video ref="video" :class="{ concealed: hideMirror }" :style="{ clipPath: mainVideoInset }" autoplay muted
+      playsinline :disablePictureInPicture="!!pipApi" aria-label="画面収録映像" @dblclick="toggleFullscreen"></video>
     <DanmakuComment v-for="comment in comments" :key="comment.id" :text="comment.text"
       @end="removeComment(comment.id)" />
     <XpWindow ref="controls" :title="minimized ? '発表中' : '登壇場'" class="controls" :style="panelStyle"
@@ -424,12 +423,13 @@ function removeComment(id: string) {
         <p v-if="capture.settings.value.autoMinimize">収録が始まると操作パネルは自動で最小化されます。</p>
       </template>
       <p v-if="pipError" role="alert">{{ pipError }}</p>
-      <p v-if="pip" class="pip-hint">配信先では「【小窓】だんまくん」を共有してください。<template
-          v-if="needsMirrorGuard">小窓が繰り返し映る場合は、別のモニターに移動してください。</template></p>
+      <p v-if="pip" class="pip-hint">配信先では「だんまくんタブ本体」を共有してください。<template
+          v-if="needsMirrorGuard">小窓が繰り返し映る場合は、別のモニターに移動してください。(firefoxの場合は縮小化できます)</template></p>
       <p v-else-if="stream && canOpenPip && !openingPip" class="pip-hint">「小窓で表示」を押すと、コメント付きの映像が開きます。</p>
       <div class="actions">
         <CaptureSettingsDialog :capture="dialogCapture" presenter />
-        <XpButton v-if="stream && canOpenPip" :disabled="openingPip" @click="pip ? closePip() : openPip()">{{ pip ? '小窓を閉じる'
+        <XpButton v-if="stream && canOpenPip" :disabled="openingPip" @click="pip ? closePip() : openPip()">{{ pip ?
+          '小窓を閉じる'
           :
           '小窓で表示' }}</XpButton>
         <XpButton @click="toggleFullscreen">
