@@ -21,6 +21,9 @@ type DisplayWindow = Window & {
   documentPictureInPicture?: { requestWindow(options: { width: number; height: number }): Promise<Window> }
 }
 const pipApi = (window as DisplayWindow).documentPictureInPicture
+const isFirefox = /Firefox\//.test(navigator.userAgent)
+const usePopup = !pipApi && isFirefox
+const canOpenPip = !!pipApi || usePopup
 const { status: connectionStatus, admitted } = useCommentSocket(comment => {
   comments.value.push(comment)
   if (pip.value && stream.value) pipComments.value.push(comment)
@@ -40,9 +43,23 @@ const capture = useScreenCapture((options, surface) => {
     void enterFullscreen(wasAutoFullscreen)
   }
   // 共有先を選んだ直後に小窓を要求し、映像の再生待ちで操作の有効期限が切れるのを防ぐ。
-  if (options.autoPip) void openPip(true)
+  if (options.autoPip && !isFirefox) void openPip(true)
 })
-const { stream, video, selecting, error, captureWarning, startCapture, stopCapture } = capture
+const { stream, video, selecting, error, captureWarning, stopCapture } = capture
+
+async function startCapture() {
+  if (selecting.value) return
+  const previous = stream.value
+  const request = capture.startCapture()
+  // 共有先の選択を待つとポップアップがブロックされるため、クリック中に開く。
+  if (isFirefox && selecting.value && capture.settings.value.autoPip && !pip.value) {
+    const opened = await openPip(true)
+    await request
+    if (stream.value === previous && opened && pip.value === opened) closePip()
+    return
+  }
+  await request
+}
 const fullscreen = ref(false)
 const pipPromptDismissed = ref(false)
 const confirmPlayerFullscreen = ref(false)
@@ -103,13 +120,21 @@ function closePip() {
 }
 
 const sharedSurface = computed(() => stream.value?.getVideoTracks()[0]?.getSettings().displaySurface)
-const capturingScreen = computed(() => sharedSurface.value === 'monitor')
+// 共有対象を取得できない場合も、画面全体の共有を考慮して映り込みを防ぐ。
+const needsMirrorGuard = computed(() => !!stream.value && sharedSurface.value !== 'browser' && sharedSurface.value !== 'window')
+const sharingTitle = computed(() => sharedSurface.value === 'monitor' ? '画面全体を共有中' : '画面を共有中')
 const hideMirror = ref(false)
+// 最大化した資料の下に露出するタスクバー領域だけ、元タブの映像から除く。
+const mainVideoInset = computed(() => {
+  if (!needsMirrorGuard.value || !pip.value || !fullscreen.value) return undefined
+  const bottom = Math.max(0, screen.height - screen.availHeight)
+  return bottom ? `inset(0 0 ${bottom}px)` : undefined
+})
 
 watch([stream, pip], ([current, popup], _, cleanup) => {
   // 共有先の選択直後はフォーカスがブラウザ側に残ることがあるため、案内から始める。
-  hideMirror.value = !!current && capturingScreen.value && !document.hidden
-  if (!current || !capturingScreen.value) return
+  hideMirror.value = needsMirrorGuard.value && !document.hidden
+  if (!current || !needsMirrorGuard.value) return
 
   const events = new AbortController()
   const options = { signal: events.signal }
@@ -170,12 +195,15 @@ function copyStyles(popup: Window) {
 
 async function openPip(automatic = false) {
   if (pip.value || openingPip.value) return
-  if (!pipApi || (!stream.value && !selecting.value)) return
+  if (!canOpenPip || (!stream.value && !selecting.value)) return
   const current = stream.value
   openingPip.value = true
   pipError.value = ''
   try {
-    const popup = await pipApi.requestWindow({ width: 640, height: 360 })
+    const popup = pipApi
+      ? await pipApi.requestWindow({ width: 640, height: 360 })
+      : window.open('', '_blank', 'popup,width=640,height=360')
+    if (!popup) throw new Error()
     if (!player.value || (!stream.value && !selecting.value)) return popup.close()
     pipPromptDismissed.value = false
     confirmPlayerFullscreen.value = false
@@ -186,14 +214,16 @@ async function openPip(automatic = false) {
         pipComments.value = []
       }
     }, { once: true })
-    popup.document.title = 'だんまくん'
+    popup.document.title = '【小窓】だんまくん'
     copyStyles(popup)
+    if (usePopup && automatic) window.focus()
+    return popup
   } catch {
     if (stream.value !== current) return
     closePip()
     if (!automatic) {
       minimized.value = false
-      pipError.value = '小窓を開けませんでした。'
+      pipError.value = usePopup ? 'ポップアップを許可してから、もう一度小窓を開いてください。' : '小窓を開けませんでした。'
     }
   } finally {
     openingPip.value = false
@@ -229,7 +259,7 @@ watch(stream, (current, previous) => {
   } else {
     const options = capture.applied.value
     minimized.value = options.autoMinimize
-    if (!previous && !wasFullscreen && !capturingScreen.value && options.autoFullscreen && !document.fullscreenElement) {
+    if (!previous && !wasFullscreen && !needsMirrorGuard.value && options.autoFullscreen && !document.fullscreenElement) {
       if (shouldFocusSource(options.focusSource, current.getVideoTracks()[0]?.getSettings().displaySurface)) {
         fullscreenFallback.value = true
       } else {
@@ -334,21 +364,24 @@ function removeComment(id: string) {
 
   <main v-else ref="player" class="player" aria-label="登壇者" @fullscreenchange="syncFullscreen">
     <section v-if="hideMirror" class="sharing-notice" role="status">
-      <strong>画面全体を共有しています</strong>
+      <strong>{{ sharingTitle }}</strong>
       <p>映り込みを防ぐため、映像を一時的に隠しています。</p>
       <p>発表資料のタブやアプリに切り替えると、映像が自動で再開します。</p>
       <small v-if="pip">小窓が映り込む場合は、別のモニターに移動してください。</small>
     </section>
-    <Teleport v-if="pip && stream" :to="pip.document.body">
-      <div class="player pip">
+    <Teleport v-if="pip" :to="pip.document.body">
+      <div v-if="!stream" class="player pip">
+        <p class="pip-notice"><strong>これは「だんまくん」の小窓です</strong><br>共有する画面を選ぶと、ここに映像とコメントが表示されます。</p>
+      </div>
+      <div v-else class="player pip">
         <video :class="{ concealed: hideMirror }" :srcObject="stream" autoplay muted playsinline
           disablepictureinpicture></video>
-        <p v-if="hideMirror" class="pip-notice">画面全体を共有中<br>資料に切り替えると映像が再開します</p>
+        <p v-if="hideMirror" class="pip-notice"><strong>だんまくんの小窓</strong><br>資料に切り替えると映像が再開します</p>
         <div class="pip-comments">
           <DanmakuComment v-for="comment in pipComments" :key="comment.id" :text="comment.text" :min-duration="4"
             @end="pipComments = pipComments.filter(item => item.id !== comment.id)" />
         </div>
-        <p v-if="!hideMirror && !returnHelpOpen" class="resize-hint">このウィンドウは小さくできます。<br>端をドラッグして小さくしてね。</p>
+        <p v-if="!hideMirror && !returnHelpOpen" class="resize-hint">これは「だんまくん」の小窓です。<br>端をドラッグして大きさを変えられます。</p>
         <div v-if="fullscreen && returnHelp && !returnHelpDismissed" class="fullscreen-prompt return-help" role="group"
           aria-label="資料への戻り方">
           <XpButton v-if="!returnHelpOpen" @click="returnHelpOpen = true">資料への戻り方</XpButton>
@@ -363,7 +396,8 @@ function removeComment(id: string) {
         </div>
       </div>
     </Teleport>
-    <video ref="video" :class="{ concealed: hideMirror }" autoplay muted playsinline :disablePictureInPicture="!!pipApi"
+    <video ref="video" :class="{ concealed: hideMirror }" :style="{ clipPath: mainVideoInset }"
+      autoplay muted playsinline :disablePictureInPicture="!!pipApi"
       aria-label="画面収録映像" @dblclick="toggleFullscreen"></video>
     <DanmakuComment v-for="comment in comments" :key="comment.id" :text="comment.text"
       @end="removeComment(comment.id)" />
@@ -371,7 +405,7 @@ function removeComment(id: string) {
       :class="{ sharing: stream, moved: panelStyle, minimized }" closable @close="$router.push('/')">
       <template #controls>
         <XpButton v-if="minimized && fullscreenFallback" class="display-action" @click="toggleFullscreen">全画面</XpButton>
-        <XpButton v-if="minimized && stream && capture.applied.value.autoPip && pipApi && !pip && !openingPip"
+        <XpButton v-if="minimized && stream && capture.applied.value.autoPip && canOpenPip && !pip && !openingPip"
           class="display-action" @click="openPip()">小窓で表示</XpButton>
         <small v-if="!minimized" class="exit">最小化→</small>
         <XpButton :aria-label="minimized ? 'Restore' : 'Minimize'" :title="minimized ? '操作パネルを元に戻す' : '操作パネルを最小化'"
@@ -386,12 +420,12 @@ function removeComment(id: string) {
         <p v-if="capture.settings.value.autoMinimize">収録が始まると操作パネルは自動で最小化されます。</p>
       </template>
       <p v-if="pipError" role="alert">{{ pipError }}</p>
-      <p v-if="pip" class="pip-hint">配信先では「だんまくん」の小窓を共有してください。<template
-          v-if="capturingScreen">小窓が繰り返し映る場合は、別のモニターに移動してください。</template></p>
-      <p v-else-if="stream && pipApi && !openingPip" class="pip-hint">「小窓で表示」を押すと、コメント付きの映像が開きます。</p>
+      <p v-if="pip" class="pip-hint">配信先では「【小窓】だんまくん」を共有してください。<template
+          v-if="needsMirrorGuard">小窓が繰り返し映る場合は、別のモニターに移動してください。</template></p>
+      <p v-else-if="stream && canOpenPip && !openingPip" class="pip-hint">「小窓で表示」を押すと、コメント付きの映像が開きます。</p>
       <div class="actions">
         <CaptureSettingsDialog :capture="capture" presenter />
-        <XpButton v-if="stream && pipApi" :disabled="openingPip" @click="pip ? closePip() : openPip()">{{ pip ? '小窓を閉じる'
+        <XpButton v-if="stream && canOpenPip" :disabled="openingPip" @click="pip ? closePip() : openPip()">{{ pip ? '小窓を閉じる'
           :
           '小窓で表示' }}</XpButton>
         <XpButton @click="toggleFullscreen">
