@@ -6,6 +6,7 @@ import XpConfirmDialog from '../components/xp/XpConfirmDialog.vue'
 import XpGroupBox from '../components/xp/XpGroupBox.vue'
 import XpTabs from '../components/xp/XpTabs.vue'
 import { useAdminStats } from '../composables/useAdminStats'
+import { invitation, rooms, type Room } from '../invitation'
 
 declare const __APP_VERSION__: string
 const version = __APP_VERSION__
@@ -15,6 +16,7 @@ const { stats, connection, error, busy, request, refresh, run } =
   useAdminStats(props.initial, () => emit('expired'))
 const tabs = [
   { id: 'general', label: '全般' },
+  { id: 'invite', label: '招待' },
   { id: 'security', label: 'セキュリティ' },
   { id: 'status', label: '状態' },
   { id: 'about', label: 'バージョン情報' },
@@ -25,6 +27,9 @@ const presenter = computed(() => stats.value.presenter)
 const labels = { vacant: '空室', connected: '入室中', reconnecting: '再接続待ち' }
 const pin = ref('')
 const feedback = ref('')
+const inviteFeedback = ref('')
+const manualCopy = ref('')
+const activeRoom = ref<Room>()
 watch(busy, value => emit('busy', value))
 const locked = computed(() => busy.value || props.signingOut)
 const draft = ref<AdminVenue>()
@@ -75,6 +80,7 @@ watch(() => presenter.value.state === 'vacant' ? null : presenter.value.joinedAt
   if (pending.value === 'kick') pending.value = undefined
 })
 watch([tab, () => venue.value.revision], () => {
+  inviteFeedback.value = manualCopy.value = ''
   pin.value = ''
   feedback.value = ''
   if (pending.value !== 'logout') pending.value = undefined
@@ -116,6 +122,32 @@ async function showPin() {
   if (tab.value === requestedTab && result.revision === venue.value.revision) pin.value = result.pin
 }
 
+async function copyRoom(room: Room, withText: boolean) {
+  inviteFeedback.value = manualCopy.value = ''
+  const { revision, pinEnabled } = venue.value
+  activeRoom.value = room
+  const current = () => tab.value === 'invite' && venue.value.revision === revision
+  const url = new URL(room.path, window.location.origin).href
+  let text = url
+  if (withText) {
+    if (!venue.value.isOpen) return
+    const result = pinEnabled ? await request<AdminPin>('pin') : undefined
+    if (tab.value !== 'invite') return
+    if (venue.value.revision !== revision || (result && result.revision !== revision)) {
+      if (venue.value.revision === revision) await refresh()
+      if (tab.value === 'invite') error.value = '設定が更新されました。もう一度コピーしてください。'
+      return
+    }
+    text = invitation(room, url, result?.pin)
+  }
+  try {
+    await navigator.clipboard.writeText(text)
+    if (current()) inviteFeedback.value = `${room.role}用の${withText ? '招待文' : 'URL'}をコピーしました。`
+  } catch {
+    if (current()) manualCopy.value = text
+  }
+}
+
 async function copyPin() {
   try {
     await navigator.clipboard.writeText(pin.value)
@@ -151,7 +183,40 @@ async function copyPin() {
         </template>
         <span v-else>開催中にPINを確認できます。</span>
       </XpGroupBox>
-      <small>入場用PINはセキュリティタブでも確認できます。</small>
+      <p>ルームのURLと招待文は「招待」タブからコピーできます。</p>
+    </template>
+    <template #invite>
+      <p class="invite-note">
+        <template v-if="!venue.isOpen">開催停止中です。開催前はURLのみコピーできます。</template>
+        <template v-else-if="venue.pinEnabled">招待文にはURLと現在の入場用PINが含まれます。</template>
+        <template v-else>PINなしで入場できます。招待文にはURLが含まれます。</template>
+      </p>
+      <XpGroupBox v-for="room in rooms" :key="room.path" :legend="`${room.role}用`">
+        <div class="invite-row">
+          <div class="destination">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor"
+              stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
+              <g v-if="room.role === '登壇者'">
+                <rect x="2" y="3" width="20" height="14" rx="2" fill="#e4f2ff" />
+                <path d="M12 17v4M6 21h12M6 13l4-5 4 3 4-5" />
+              </g>
+              <path v-else fill="#e4f2ff" d="M4 4h16q2 0 2 2v10q0 2-2 2h-9l-6 4v-4H4q-2 0-2-2V6q0-2 2-2ZM6 9h12M6 13h8" />
+            </svg>
+            <strong>{{ room.role === '登壇者' ? '画面共有' : 'コメント投稿' }}</strong>
+          </div>
+          <XpButton :disabled="locked" :aria-label="`${room.role}用のURLをコピー`"
+            @click="run(() => copyRoom(room, false))">URLをコピー</XpButton>
+          <XpButton :disabled="locked || !venue.isOpen" :aria-label="`${room.role}用の招待文をコピー`"
+            @click="run(() => copyRoom(room, true))">招待文をコピー</XpButton>
+        </div>
+        <div role="status" class="invite-result">{{ activeRoom?.path === room.path ? inviteFeedback : '' }}</div>
+        <template v-if="manualCopy && activeRoom?.path === room.path">
+          <label>手動でコピーしてください。
+            <textarea readonly rows="5" :value="manualCopy" @focus="($event.target as HTMLTextAreaElement).select()" />
+          </label>
+          <XpButton @click="manualCopy = ''">閉じる</XpButton>
+        </template>
+      </XpGroupBox>
     </template>
     <template #security>
       <XpGroupBox legend="入場制限">
@@ -253,9 +318,47 @@ async function copyPin() {
   }
 }
 
-small {
-  font-size: 0.7rem;
-  margin: 0;
+textarea {
+  width: 100%;
+  display: block;
+  box-sizing: border-box;
+}
+
+.invite-note {
+  margin: 0 0 .75rem;
+}
+
+.invite-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: .5rem;
+}
+
+.destination {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+
+  svg {
+    color: var(--xp-accent);
+    flex-shrink: 0;
+  }
+}
+
+.invite-result:not(:empty) {
+  margin-top: .5rem;
+  color: var(--xp-success);
+}
+
+@media (max-width: 33rem) {
+  .invite-row {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
+  }
+
+  .destination {
+    grid-column: 1 / -1;
+  }
 }
 
 .heading {
