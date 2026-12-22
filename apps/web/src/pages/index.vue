@@ -50,7 +50,7 @@ function enterPlayer() {
             <span>発表を見ながらコメントを送ります。</span>
           </div>
         </XpGroupBox>
-        <p><RouterLink to="/capture-test">画面収録の動作確認</RouterLink></p>
+        <p><RouterLink to="/capture-test">登壇の練習・画面収録の動作確認</RouterLink><br>入室せずにテストコメントを流せます。</p>
         <template #status>
           <XpStatusBar>{{ statusText }}</XpStatusBar>
         </template>

@@ -35,7 +35,7 @@ function hideNextTime(event: Event) {
 </script>
 
 <template>
-  <XpButton :disabled="selecting" @click="edit">詳細設定</XpButton>
+  <XpButton icon="settings" :disabled="selecting" @click="edit">詳細設定</XpButton>
   <XpConfirmDialog v-if="editing" title="画面収録の詳細設定" confirm-label="保存" @confirm="save" @cancel="editing = false">
     <div class="field-row">
       <label for="surface">優先する共有先</label>
