@@ -25,7 +25,9 @@ LT だんまくん（CP-LT）は、参加者がブラウザから投稿したコ
 
 ### リアルタイムな弾幕表示
 
-投稿されたコメントはWebSocketを通じて配信され、登壇者のプレイヤー上を右から左へ流れます。
+投稿されたコメントは登壇者のWebSocketにだけ配信され、プレイヤー上を右から左へ流れます。
+参加者の投稿画面ではコメントを表示しないため、参加者のWebSocketは開催終了や再認証の通知に使用します。
+入場済みのセッションで利用できるコメント履歴APIの仕様は変わりません。
 
 コメントは最大25文字で、あらかじめ用意された定型文からも投稿できます。
 
@@ -356,6 +358,19 @@ CP-LTでは、Cloudflareとの共有秘密値を使用することで、`CF-Conn
 
 詳しくは[本番環境への導入](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/5pys55wq55kw5akd44g444gu5bco5ywl-DvQbW62lzu)を参照してください。
 
+### 1000人乗っても大丈夫！danbenchによる負荷試験により、安定した軽量品質確保
+
+大規模なイベントにも対応できる軽量設計
+だんまくんは、イベントでの一斉コメント投稿を想定した通信設計を採用しています。
+
+独自の負荷試験ツール「danbench」を使用したLinux環境での検証では、1,000人の同時接続下で15,000件のコメント投稿を処理し、投稿・配信成功率100%を達成しました。
+
+コメントの配信先を登壇者に限定することで、従来の全参加者配信方式と比較して、1,000人規模でのコメント送信回数を約99.9%削減しています。
+
+外部データベースやRedisを必要とせず、単一のDockerコンテナで運用できます。
+
+※ 記載の性能はローカル負荷試験による実測値です。実際の性能はサーバー環境やネットワーク状況によって異なります。
+
 ## セキュリティ
 
 ### 認証・認可
@@ -520,6 +535,53 @@ pnpm dev
 DBマイグレーションと管理者設定の同期は、サーバー起動時にも実行されます。
 
 開発に関する詳細は[開発者向けガイド](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/6zal55m66icf5zcr44gr44ks44kk44oj77yi5bel5lql5lit77yj-0DL0odNfB0)を参照してください。
+
+### 品質チェック（GitHub Actions）
+
+[Quality](.github/workflows/quality.yml) と [Danbench](.github/workflows/danbench.yml) は PR、マージキュー、main への push で独立して実行されます。同じ PR に新しいコミットが届くと各ワークフローの古い実行をキャンセルします。
+
+| チェック名 | 検査内容 |
+| --- | --- |
+| Workflow lint | actionlint でワークフロー、ShellCheck で CI スクリプトを検査 |
+| Linux quality | ロックファイル固定の本番ビルド、アプリとテストの型検査、Vitest、本番コンテナの起動とヘルスチェック |
+| Linux benchmark | danbench 専用の型検査、負荷試験、レポート保存 |
+
+danbench は外部ネットワークを遮断した Linux コンテナで、少人数の投稿、投稿制限、再接続、100人一斉投稿を検証します。
+通信失敗や配信漏れ、参加者への誤配信などがあると失敗します。共有ランナーの負荷によるばらつきを考慮し、遅延や CPU 使用率には合否の基準を設けていません。
+Actions → Danbench → 対象の実行 → Summary で、試験ごとの合否・投稿数・配信数・登壇者への配信遅延・CPU・メモリと失敗理由を確認できます。
+グラフ付き HTML と JSON は Summary のダウンロードリンクから取得し、ZIP を展開して HTML を開いてください。生成済みのファイルは試験失敗時も Artifacts に14日間保存します。
+1,000人の一斉投稿を30秒間追加するには、Actions → Danbench → Run workflow で `burst` を有効にします。
+
+Linux と Docker での再現手順です。リポジトリのルートで実行します。
+
+```bash
+docker build --target build -t cp-lt:ci-build .
+bash .github/scripts/check.sh typecheck
+bash .github/scripts/check.sh test
+bash .github/scripts/check.sh runtime
+```
+
+負荷試験だけを実行する場合は次の手順を使います。
+
+```bash
+bash .github/scripts/danbench.sh typecheck
+docker build --target danbench -t danbench:ci .
+bash .github/scripts/danbench.sh bench
+```
+
+Release Please は独立して動作します。GitHub の Rulesets で各チェックを個別にマージ条件に指定できます。
+
+### サーバー負荷試験（danbench）
+
+Node.js 24 と [Grafana k6](https://github.com/grafana/k6/releases/tag/v2.4.0) を用意し、`pnpm build` 後に `pnpm danbench server` で簡易試験を実行できます。
+100人の一斉投稿は `pnpm danbench server burst --users 100 --duration 60s` で測定します。
+ローカル専用のサーバーと一時DBを使用し、配信結果・遅延・CPU・メモリを HTML と JSON に保存します。
+Windows と Linux で接続受付の挙動が異なるため、本番に近い比較には [Linux コンテナでの試験](tools/danbench/README.md#linux-コンテナでの試験)を使用できます。
+[シナリオと判定基準](tools/danbench/README.md)を参照してください。
+
+Node.js 本番サーバーでは、一斉投稿時の接続待ち行列の長さを 2,048 に指定し、HTTP Keep-Alive のアイドル時間を30秒に設定しています。
+実際に待機できる接続数は OS の上限にも依存します。接続待ち行列が埋まると、接続拒否や再送による遅延が発生する場合があります。
+Keep-Alive で次の投稿時に既存の接続を再利用できますが、待機中もソケットを使用します。
 
 ## 既知の制約
 

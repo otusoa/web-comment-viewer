@@ -153,6 +153,12 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   const participant = cookieOf(await request(enter, '', { pin }), 'cp_lt_venue=')
   const otherParticipant = cookieOf(await request(enter, '', { pin }), 'cp_lt_venue=')
   await request(enter, participant, {}, 200, '')
+  const audience = new WebSocket(origin.replace('http:', 'ws:') + '/ws/participant', {
+    headers: { origin, cookie: otherParticipant },
+  })
+  const notices: string[] = []
+  audience.onmessage = event => notices.push(JSON.parse(String(event.data)).type)
+  await waitFor(audience, 'open')
   const first = presenter(participant)
   const accepted = JSON.parse((await waitFor(first, 'message')).data)
   assert.equal(accepted.type, 'player.accepted')
@@ -176,8 +182,11 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   const next = presenter(participant)
   await waitFor(next, 'message')
   const revoked = waitFor(next, 'close')
+  const audienceRevoked = waitFor(audience, 'close')
   await request('/api/admin/pin/regenerate', admin, { revision: 1 })
   assert.equal((await revoked).code, 4003)
+  assert.equal((await audienceRevoked).code, 4003)
+  assert.deepEqual(notices, ['venue.reauth'])
   await request(comments, participant, undefined, 403)
   await request(venue, admin, { revision: 2, pinEnabled: false })
   if (enabled) await request(enter, '', {}, 403, '')
