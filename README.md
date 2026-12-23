@@ -536,6 +536,33 @@ DBマイグレーションと管理者設定の同期は、サーバー起動時
 
 開発に関する詳細は[開発者向けガイド](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/6zal55m66icf5zcr44gr44ks44kk44oj77yi5bel5lql5lit77yj-0DL0odNfB0)を参照してください。
 
+### 品質チェック（GitHub Actions）
+
+[Quality](.github/workflows/quality.yml) は PR、マージキュー、main への push で実行されます。同じ PR に新しいコミットが届くと古い実行をキャンセルします。
+
+| チェック名 | 検査内容 |
+| --- | --- |
+| Workflow lint | actionlint でワークフロー、ShellCheck で CI スクリプトを検査 |
+| Linux quality | ロックファイル固定の本番ビルド、型検査、Vitest、本番コンテナの起動とヘルスチェック、danbench |
+
+danbench は外部ネットワークを遮断した Linux コンテナで、少人数の投稿、投稿制限、再接続、100人一斉投稿を検証します。
+通信失敗や配信漏れ、参加者への誤配信などがあると失敗します。共有ランナーの負荷によるばらつきを考慮し、遅延や CPU 使用率には合否の基準を設けていません。
+生成済みの HTML と JSON は試験失敗時も実行画面の Artifacts に14日間保存します。
+1,000人の一斉投稿を30秒間追加するには、Actions → Quality → Run workflow で `burst` を有効にします。
+
+Linux と Docker での再現手順です。リポジトリのルートで実行します。
+
+```bash
+docker build --target build -t danbench:ci-build .
+bash .github/scripts/check.sh typecheck
+bash .github/scripts/check.sh test
+bash .github/scripts/check.sh runtime
+docker build --target danbench -t danbench:ci .
+bash .github/scripts/check.sh bench
+```
+
+Release Please は独立して動作します。マージ条件にする場合は GitHub の Rulesets で上記2つを必須チェックに指定します。
+
 ### サーバー負荷試験（danbench）
 
 Node.js 24 と [Grafana k6](https://github.com/grafana/k6/releases/tag/v2.4.0) を用意し、`pnpm build` 後に `pnpm danbench server` で簡易試験を実行できます。

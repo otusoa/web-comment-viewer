@@ -1,0 +1,72 @@
+name: Quality
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  merge_group:
+  workflow_dispatch:
+    inputs:
+      burst:
+        description: 参加者1,000人の一斉投稿試験を追加する
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  workflows:
+    name: Workflow lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check workflows and CI scripts
+        run: |
+          shopt -s nullglob
+          image=rhysd/actionlint@sha256:a0383f60d92601e2694e24b24d37df7b6a40bed7cedbc447611c50009bf02d94
+          opts=(--rm --network none -v "$PWD/.github:/repo/.github:ro" -w /repo)
+          docker run "${opts[@]}" "$image" .github/workflows/*.{yml,yaml}
+          docker run "${opts[@]}" --entrypoint shellcheck "$image" .github/scripts/*.sh
+
+  linux:
+    name: Linux quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build with frozen lockfile
+        id: build
+        run: docker build --target build -t danbench:ci-build .
+      - name: Typecheck application, tests and danbench
+        run: bash .github/scripts/check.sh typecheck
+      - name: Run Vitest against production build
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: bash .github/scripts/check.sh test
+      - name: Check production container
+        run: bash .github/scripts/check.sh runtime
+      - name: Build Linux benchmark
+        run: docker build --target danbench -t danbench:ci .
+      - name: Check delivery, cooldown and reconnection
+        run: bash .github/scripts/check.sh bench
+      - name: Burst with 1,000 participants
+        if: github.event_name == 'workflow_dispatch' && inputs.burst
+        run: bash .github/scripts/check.sh burst
+      - name: Save benchmark reports
+        if: ${{ !cancelled() && hashFiles('tools/danbench/reports/*.json') != '' }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: danbench-${{ github.run_attempt }}
+          path: |
+            tools/danbench/reports/*.json
+            tools/danbench/reports/*.html
+          retention-days: 14
