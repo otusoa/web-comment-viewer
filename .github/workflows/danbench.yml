@@ -38,6 +38,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.burst
         run: bash .github/scripts/danbench.sh burst
       - name: Save benchmark reports
+        id: reports
         if: ${{ !cancelled() && hashFiles('tools/danbench/reports/*.json') != '' }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
@@ -46,3 +47,22 @@ jobs:
             tools/danbench/reports/*.json
             tools/danbench/reports/*.html
           retention-days: 14
+      - name: Show results in the run summary
+        if: ${{ !cancelled() }}
+        env:
+          REPORT_URL: ${{ steps.reports.outputs.artifact-url }}
+        run: |
+          shopt -s nullglob
+          reports=(tools/danbench/reports/*.json)
+          {
+            echo '## danbench'
+            if (( ${#reports[@]} )); then
+              jq -rs -f .github/scripts/danbench-summary.jq "${reports[@]}"
+            else
+              echo '集計結果がありません。実行ログを確認してください。'
+            fi
+            if [[ -n "$REPORT_URL" ]]; then
+              echo
+              echo "[グラフ付き HTML・k6 ダッシュボード・JSON をダウンロード]($REPORT_URL)（14日間）"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
