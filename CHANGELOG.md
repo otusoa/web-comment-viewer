@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.3.0](https://github.com/otusoa/web-comment-viewer/compare/v1.2.0...v1.3.0) (2026-12-23)
+
+
+### Features
+
+* **danbench:** CIなど用にbenchマークを追加 ([c6d050a](https://github.com/otusoa/web-comment-viewer/commit/c6d050ab134ba75f4125ee37380a8bf585f1cd63))
+* **danbench:** danbench用のDockerfileを追加し、負荷試験機能を強化 ([5400210](https://github.com/otusoa/web-comment-viewer/commit/5400210d5b80df21f642009b9572f99749c3d4e4))
+* danbench導入とコメント配信の性能改善、Linux品質チェックCIを追加 ([5b89424](https://github.com/otusoa/web-comment-viewer/commit/5b89424af52e6721c6986188bb387418b2c0ddc6))
+
+
+### Bug Fixes
+
+* tsconfig.jsonの設定を整理し、不要なファイルを除外 ([7e76cf9](https://github.com/otusoa/web-comment-viewer/commit/7e76cf9bc3c889d849682afb37d52fe73c90405d))
+
+
+### Performance Improvements
+
+* **comment, 参加者:** 非効率な処理を改善し、参加者側に参加者のコメントがいかないように効率化 ([07c18be](https://github.com/otusoa/web-comment-viewer/commit/07c18beddc2b0e6e57878e9afcaab2f7f59fa2cf))
+
 ## [1.2.0](https://github.com/otusoa/web-comment-viewer/compare/v1.1.0...v1.2.0) (2026-12-23)
 
 
