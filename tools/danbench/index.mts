@@ -8,7 +8,7 @@ import { report } from './report.mts'
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: { users: { type: 'string' }, duration: { type: 'string' }, 'reconnect-batch': { type: 'string' },
-    delivery: { type: 'string', default: 'all' }, help: { type: 'boolean' } },
+    delivery: { type: 'string', default: 'presenter' }, help: { type: 'boolean' } },
 })
 if (positionals[0] === 'server') positionals.shift()
 const scenario = positionals.shift() ?? 'smoke'

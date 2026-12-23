@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { and, eq, gt, lte } from 'drizzle-orm'
+import { and, eq, gt, lte, placeholder } from 'drizzle-orm'
 import { HTTPError } from 'h3'
 import type { openDatabase } from './index'
 import { venue, venueSession } from './schema'
@@ -32,18 +32,20 @@ export function createVenueSessions(db: ReturnType<typeof openDatabase>) {
     return token
   }
 
+  // SQL だけを再利用し、開催状態・入場権限・有効期限は毎回確認する。
+  const lookup = db.select({ id: venueSession.id, expiresAt: venueSession.expiresAt })
+    .from(venueSession)
+    .innerJoin(venue, eq(venue.id, venueSession.venueId))
+    .where(and(
+      eq(venueSession.tokenHash, placeholder('hash')),
+      eq(venue.isOpen, true),
+      eq(venueSession.accessVersion, venue.accessVersion),
+      gt(venueSession.expiresAt, placeholder('now')),
+    )).prepare()
+
   function find(token: string | undefined) {
     if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return null
-    // 確認だけでは有効期限を延長しない。
-    return db.select({ id: venueSession.id, expiresAt: venueSession.expiresAt })
-      .from(venueSession)
-      .innerJoin(venue, eq(venue.id, venueSession.venueId))
-      .where(and(
-        eq(venueSession.tokenHash, tokenHash(token)),
-        eq(venue.isOpen, true),
-        eq(venueSession.accessVersion, venue.accessVersion),
-        gt(venueSession.expiresAt, new Date()),
-      )).get() ?? null
+    return lookup.get({ hash: tokenHash(token), now: Date.now() }) ?? null
   }
 
   return { issue, find }

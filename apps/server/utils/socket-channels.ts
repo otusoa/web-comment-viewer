@@ -99,10 +99,9 @@ export function sendToPeer(channel: Channel, peer: Peer, message: SocketMessage)
 }
 
 export function broadcastComment(comment: Comment) {
-  for (const channel of ['participant', 'presenter'] as const) {
-    for (const peer of channels[channel].keys()) {
-      sendToPeer(channel, peer, { type: 'comment.created', comment })
-    }
+  // 参加者の接続は開催終了と再認証の通知に使い、弾幕は登壇者だけに送る。
+  for (const peer of channels.presenter.keys()) {
+    sendToPeer('presenter', peer, { type: 'comment.created', comment })
   }
 }
 
