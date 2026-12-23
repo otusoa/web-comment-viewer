@@ -7,4 +7,5 @@ apps/web/public/licenses.json
 **/.env*
 **/data
 **/*.sqlite*
-tools/danbench/
+tools/danbench/.bin/
+tools/danbench/reports/

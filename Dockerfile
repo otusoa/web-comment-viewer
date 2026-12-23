@@ -12,6 +12,16 @@ COPY apps/web apps/web
 COPY package.json LICENSE* LICENCE* NOTICE* COPYING* COPYRIGHT* ./
 RUN pnpm build
 
+FROM node:24-bookworm-slim AS danbench
+WORKDIR /app
+COPY --from=grafana/k6:2.4.0 /usr/bin/k6 /usr/local/bin/k6
+COPY --from=build /app/apps/server/.output ./apps/server/.output
+COPY --from=build /app/apps/server/db/migrations ./apps/server/db/migrations
+COPY tools/danbench/*.mts tools/danbench/scenario.ts ./tools/danbench/
+RUN mkdir tools/danbench/reports && chown node:node tools/danbench/reports
+USER node
+ENTRYPOINT ["node", "tools/danbench/index.mts", "server"]
+
 FROM node:24-bookworm-slim
 WORKDIR /app
 RUN mkdir /data && chown node:node /data

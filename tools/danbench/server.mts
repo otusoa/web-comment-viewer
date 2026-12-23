@@ -30,6 +30,8 @@ if (process.env.DANBENCH_CHILD === '1' && process.send) {
     previous = process.cpuUsage()
     start = last = performance.now()
     setInterval(sample, 500).unref()
+    // Nitro の終了後に計測用 IPC だけでプロセスが残るのを防ぐ。
+    process.channel?.unref()
   })
 }
 

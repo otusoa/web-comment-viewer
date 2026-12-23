@@ -37,6 +37,32 @@ reconnect は参加者全員の切断完了後、参加者画面と同じく3秒
 1,000人の同時再接続を試す場合は `--users 1000 --reconnect-batch 1000` を指定します。分割時とは異なる負荷で、OSや負荷生成側の接続制限でも失敗することがあります。失敗した接続は自動再試行しません。
 終了コード99は k6 のしきい値違反です。初回入場が未完了の場合、投稿や再接続が0件でも配信性能の評価はできません。
 
+## Linux コンテナでの試験
+
+リポジトリルートから実行します。Docker の `danbench` ステージに本番用のビルドと k6 を同梱します。
+ホストに k6 は不要です。アプリまたは試験コードを変更したときは再ビルドしてください。
+
+Windows（PowerShell）
+
+```powershell
+docker build --target danbench -t danbench:linux .
+$reports = New-Item -ItemType Directory -Force -Path tools/danbench/reports
+docker run --rm --init --network none --mount "type=bind,source=$($reports.FullName),target=/app/tools/danbench/reports" danbench:linux burst --users 1000 --duration 30s
+```
+
+Linux（シェル）
+
+```sh
+docker build --target danbench -t danbench:linux .
+mkdir -p tools/danbench/reports
+docker run --rm --init --network none --user "$(id -u):$(id -g)" --env HOME=/tmp \
+  --mount "type=bind,source=$PWD/tools/danbench/reports,target=/app/tools/danbench/reports" \
+  danbench:linux burst --users 1000 --duration 30s
+```
+
+負荷生成側とサーバーの両方を同じ Linux コンテナ内で実行します。外部ネットワークやホストのポート転送を通さず、レポートだけをホストに保存します。
+Windows ネイティブ実行時の接続拒否と区別するため、比較時はレポートの OS と Node.js バージョンを確認してください。
+
 ## 実行環境
 
 Node.js の CLI が本番ビルドをループバックの空きポートで起動し、k6 が HTTP と WebSocket の負荷生成、遅延の統計処理、しきい値判定、ダッシュボードの生成を担当します。
