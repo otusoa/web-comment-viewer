@@ -13,7 +13,7 @@ LT だんまくん（CP-LT）は、参加者がブラウザから投稿したコ
 > 動画・音声の配信機能は備えていません。
 > オンラインイベントでの発表映像の配信には、Zoomなどの外部サービスを使用してください。
 
-[利用ガイド](https://outline-wiki.pitamai.com/doc/5yip55so44ks44kk44oj-m1p3xTZuHc) ・ [導入・運用ガイド](https://outline-wiki.pitamai.com/doc/5bco5ywl44o76ygl55so44ks44kk44oj-9Q6bdKpc4U) ・ [GitHub Releases](https://github.com/otusoa/web-comment-viewer/releases)
+[利用ガイド](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/5yip55so44ks44kk44oj-m1p3xTZuHc) ・ [導入・運用ガイド](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/5bco5ywl44o76ygl55so44ks44kk44oj-9Q6bdKpc4U) ・ [GitHub Releases](https://github.com/otusoa/web-comment-viewer/releases)
 
 ## 主な特徴
 
@@ -157,9 +157,9 @@ PIN認証が有効な場合は、管理者から案内された6桁のPINを入�
 
 詳しい操作方法は、以下を参照してください。
 
-- [参加者向けガイド](https://outline-wiki.pitamai.com/doc/5yc5yqg6icf5zcr44gr-aTDvVmSOam)
-- [登壇者向けガイド](https://outline-wiki.pitamai.com/doc/55m75aoh6icf5zcr44gr-j9Oxigy35F)
-- [管理者向けガイド](https://outline-wiki.pitamai.com/doc/566h55cg6icf5zcr44gr-tkZ82X3jEw)
+- [参加者向けガイド](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/5yc5yqg6icf5zcr44gr-aTDvVmSOam)
+- [登壇者向けガイド](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/55m75aoh6icf5zcr44gr-j9Oxigy35F)
+- [管理者向けガイド](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/566h55cg6icf5zcr44gr-tkZ82X3jEw)
 
 ## クイックスタート
 
@@ -297,9 +297,9 @@ docker rm cp-lt-local
 
 ローカルLANでの利用方法や、環境変数の詳細は以下を参照してください。
 
-- [クイックスタート](https://outline-wiki.pitamai.com/doc/44kv44kk44od44kv44k544k44o844oi-XaqRhNHMQ3)
-- [システム要件](https://outline-wiki.pitamai.com/doc/44k344k544og44og6kab5lu2-tCTivU42xM)
-- [環境変数・設定](https://outline-wiki.pitamai.com/doc/huan-jing-bian-shu-she-ding-YOr0P8c8HB)
+- [クイックスタート](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/44kv44kk44od44kv44k544k44o844oi-XaqRhNHMQ3)
+- [システム要件](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/44k344k544og44og6kab5lu2-tCTivU42xM)
+- [環境変数・設定](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/huan-jing-bian-shu-she-ding-YOr0P8c8HB)
 
 ## 本番環境への導入
 
@@ -327,7 +327,7 @@ Dockerで本番環境を構築する場合は、永続Volumeを用意し、HTTPS
 
 リバースプロキシはWeb画面、API、WebSocketを同じ公開オリジンで提供し、WebSocketのアップグレードを適切に処理する必要があります。
 
-[Dockerによる本番導入手順](https://outline-wiki.pitamai.com/doc/5pys55wq55kw5akd44g444gu5bco5ywl-DvQbW62lzu)
+[Dockerによる本番導入手順](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/5pys55wq55kw5akd44g444gu5bco5ywl-DvQbW62lzu)
 
 ### Railwayによる運用
 
@@ -342,7 +342,7 @@ Railwayでは、リポジトリの`Dockerfile`を使用してデプロイでき�
 
 SQLiteを使用するため、外部のデータベースサービスは不要です。
 
-[Railwayを含む本番導入手順](https://outline-wiki.pitamai.com/doc/5pys55wq55kw5akd44g444gu5bco5ywl-DvQbW62lzu)
+[Railwayを含む本番導入手順](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/5pys55wq55kw5akd44g444gu5bco5ywl-DvQbW62lzu)
 
 ### Cloudflareとの併用
 
@@ -354,7 +354,7 @@ CP-LTでは、Cloudflareとの共有秘密値を使用することで、`CF-Conn
 
 この設定は接続元IP判定のための仕組みであり、オリジンへの直接アクセスを遮断するものではありません。必要に応じてファイアウォール等を別途設定してください。
 
-詳しくは[本番環境への導入](https://outline-wiki.pitamai.com/doc/5pys55wq55kw5akd44g444gu5bco5ywl-DvQbW62lzu)を参照してください。
+詳しくは[本番環境への導入](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/5pys55wq55kw5akd44g444gu5bco5ywl-DvQbW62lzu)を参照してください。
 
 ## セキュリティ
 
@@ -432,7 +432,7 @@ SQLiteを共有しても、複数のアプリケーションインスタンス�
 
 サーバー再起動時にはメモリ上の情報が失われるため、開催中のデプロイや再起動は避けることを推奨します。
 
-バックアップ・アップデートについては、[運用・アップデートガイド](https://outline-wiki.pitamai.com/doc/6ygl55so44o744ki44od44ox44oh44o844oi-YB6VYwdlnP)を参照してください。
+バックアップ・アップデートについては、[運用・アップデートガイド](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/6ygl55so44o744ki44od44ox44oh44o844oi-YB6VYwdlnP)を参照してください。
 
 ## 開発環境
 
@@ -519,7 +519,7 @@ pnpm dev
 
 DBマイグレーションと管理者設定の同期は、サーバー起動時にも実行されます。
 
-開発に関する詳細は[開発者向けガイド](https://outline-wiki.pitamai.com/doc/6zal55m66icf5zcr44gr44ks44kk44oj77yi5bel5lql5lit77yj-0DL0odNfB0)を参照してください。
+開発に関する詳細は[開発者向けガイド](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/6zal55m66icf5zcr44gr44ks44kk44oj77yi5bel5lql5lit77yj-0DL0odNfB0)を参照してください。
 
 ## 既知の制約
 
@@ -569,28 +569,28 @@ CP-LT自体は発表映像や音声を配信しません。
 
 ### 利用者向け
 
-- [利用ガイド](https://outline-wiki.pitamai.com/doc/5yip55so44ks44kk44oj-m1p3xTZuHc)
-- [はじめに](https://outline-wiki.pitamai.com/doc/44gv44gy44kb44gr-FBRVcYh29m)
-- [参加者向け](https://outline-wiki.pitamai.com/doc/5yc5yqg6icf5zcr44gr-aTDvVmSOam)
-- [登壇者向け](https://outline-wiki.pitamai.com/doc/55m75aoh6icf5zcr44gr-j9Oxigy35F)
-- [管理者向け](https://outline-wiki.pitamai.com/doc/566h55cg6icf5zcr44gr-tkZ82X3jEw)
-- [よくある質問](https://outline-wiki.pitamai.com/doc/44ki44gp44gc44kl6loq5zwp-gtzh3aWkSL)
+- [利用ガイド](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/5yip55so44ks44kk44oj-m1p3xTZuHc)
+- [はじめに](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/44gv44gy44kb44gr-FBRVcYh29m)
+- [参加者向け](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/5yc5yqg6icf5zcr44gr-aTDvVmSOam)
+- [登壇者向け](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/55m75aoh6icf5zcr44gr-j9Oxigy35F)
+- [管理者向け](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/566h55cg6icf5zcr44gr-tkZ82X3jEw)
+- [よくある質問](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/44ki44gp44gc44kl6loq5zwp-gtzh3aWkSL)
 
 ### 導入・運用
 
-- [導入・運用ガイド](https://outline-wiki.pitamai.com/doc/5bco5ywl44o76ygl55so44ks44kk44oj-9Q6bdKpc4U)
-- [システム要件](https://outline-wiki.pitamai.com/doc/44k344k544og44og6kab5lu2-tCTivU42xM)
-- [クイックスタート](https://outline-wiki.pitamai.com/doc/44kv44kk44od44kv44k544k44o844oi-XaqRhNHMQ3)
-- [本番環境への導入](https://outline-wiki.pitamai.com/doc/5pys55wq55kw5akd44g444gu5bco5ywl-DvQbW62lzu)
-- [環境変数・設定](https://outline-wiki.pitamai.com/doc/huan-jing-bian-shu-she-ding-YOr0P8c8HB)
-- [運用・アップデート](https://outline-wiki.pitamai.com/doc/6ygl55so44o744ki44od44ox44oh44o844oi-YB6VYwdlnP)
+- [導入・運用ガイド](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/5bco5ywl44o76ygl55so44ks44kk44oj-9Q6bdKpc4U)
+- [システム要件](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/44k344k544og44og6kab5lu2-tCTivU42xM)
+- [クイックスタート](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/44kv44kk44od44kv44k544k44o844oi-XaqRhNHMQ3)
+- [本番環境への導入](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/5pys55wq55kw5akd44g444gu5bco5ywl-DvQbW62lzu)
+- [環境変数・設定](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/huan-jing-bian-shu-she-ding-YOr0P8c8HB)
+- [運用・アップデート](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/6ygl55so44o744ki44od44ox44oh44o844oi-YB6VYwdlnP)
 
 ### 開発者向け
 
-- [開発者向けガイド](https://outline-wiki.pitamai.com/doc/6zal55m66icf5zcr44gr44ks44kk44oj77yi5bel5lql5lit77yj-0DL0odNfB0)
-- [アーキテクチャ](https://outline-wiki.pitamai.com/doc/44ki44o844kt44og44kv44ob44oj-Kx6yhOAO05)
-- [開発環境](https://outline-wiki.pitamai.com/doc/kai-fa-huan-jing-Vw1ELwf44j)
-- [コントリビューション](https://outline-wiki.pitamai.com/doc/44kz44oz44oi44oq44ot44ol44o844k344on44oz-9nztDc5tb6)
+- [開発者向けガイド](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/6zal55m66icf5zcr44gr44ks44kk44oj77yi5bel5lql5lit77yj-0DL0odNfB0)
+- [アーキテクチャ](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/44ki44o844kt44og44kv44ob44oj-Kx6yhOAO05)
+- [開発環境](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/kai-fa-huan-jing-Vw1ELwf44j)
+- [コントリビューション](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/44kz44oz44oi44oq44ot44ol44o844k344on44oz-9nztDc5tb6)
 
 ## コントリビューション
 
@@ -627,7 +627,7 @@ Discordへの依存を取り除き、Vue 3とNitroを中心としたWebアプリ
 
 これらの設計方針は、第三者の特許権その他の権利を侵害しないことを保証するものではありません。
 
-詳細は[ライセンス・権利関係](https://outline-wiki.pitamai.com/doc/44op44kk44k744oz44k544o75qip5yip6zai5lc-lp08gVqlSM)を参照してください。
+詳細は[ライセンス・権利関係](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/44op44kk44k744oz44k544o75qip5yip6zai5lc-lp08gVqlSM)を参照してください。
 
 ## ライセンス
 
