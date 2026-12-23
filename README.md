@@ -521,6 +521,13 @@ DBマイグレーションと管理者設定の同期は、サーバー起動時
 
 開発に関する詳細は[開発者向けガイド](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/6zal55m66icf5zcr44gr44ks44kk44oj77yi5bel5lql5lit77yj-0DL0odNfB0)を参照してください。
 
+### サーバー負荷試験（danbench）
+
+Node.js 24 と [Grafana k6](https://github.com/grafana/k6/releases/tag/v2.4.0) を用意し、`pnpm build` 後に `pnpm danbench server` で簡易試験を実行できます。
+100人の一斉投稿は `pnpm danbench server burst --users 100 --duration 60s` で測定します。
+ローカル専用のサーバーと一時DBを使用し、配信結果・遅延・CPU・メモリを HTML と JSON に保存します。
+[シナリオと判定基準](tools/danbench/README.md)を参照してください。
+
 ## 既知の制約
 
 ### 画面収録

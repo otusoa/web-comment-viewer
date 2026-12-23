@@ -9,3 +9,5 @@ node_modules
 apps/server/data/
 *.sqlite
 *.sqlite-*
+tools/danbench/reports/*
+tools/danbench/.bin/*
