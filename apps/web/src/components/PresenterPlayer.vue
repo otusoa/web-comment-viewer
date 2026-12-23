@@ -21,7 +21,9 @@ useHead({ title: playerTitle })
 const step = ref<'method' | 'source' | 'preview' | 'output' | 'done'>('method')
 const online = ref(true)
 const guided = computed(() => step.value !== 'done')
+const showReturn = ref(false)
 function finishGuide() {
+  showReturn.value = step.value === 'output' && !!stream.value
   step.value = 'done'
   minimized.value = !!stream.value && capture.applied.value.autoMinimize
 }
@@ -37,6 +39,13 @@ const pipApi = (window as DisplayWindow).documentPictureInPicture
 const isFirefox = /Firefox\//.test(navigator.userAgent)
 const usePopup = !pipApi && isFirefox
 const canOpenPip = !!pipApi || usePopup
+const steps = [
+  { id: 'method', label: '発表方法' },
+  { id: 'source', label: '資料選択' },
+  ...(canOpenPip ? [{ id: 'preview', label: '小窓確認' }] : []),
+  { id: 'output', label: '画面共有' },
+]
+const stepIndex = computed(() => steps.findIndex(item => item.id === step.value))
 function displayComment(comment: Comment) {
   comments.value.push(comment)
   if (pip.value && stream.value) pipComments.value.push(comment)
@@ -103,7 +112,7 @@ const { x, y } = useDraggable(panel, {
   handle: () => panel.value?.querySelector<HTMLElement>('.title-bar'),
   preventDefault: true,
   onStart(_, event) {
-    if ((event.target as Element).closest('button')) return false
+    if ((event.target as Element).closest('button, a')) return false
     panel.value?.setPointerCapture(event.pointerId)
   },
   onMove() {
@@ -116,7 +125,7 @@ const panelStyle = computed(() => {
   if (!moved.value) return
   return {
     left: Math.max(0, Math.min(x.value, viewport.width.value - size.width.value)) + 'px',
-    top: Math.max(0, Math.min(y.value, viewport.height.value - size.height.value)) + 'px',
+    top: `max(var(--banner-height, 0px), ${Math.min(y.value, viewport.height.value - size.height.value)}px)`,
   }
 })
 
@@ -195,9 +204,24 @@ const returnHelp = computed(() => {
     return isMac ? '⌘ + Tab で資料のアプリを選択' : 'Alt + Tab で資料のウィンドウを選択'
   }
   if (sharedSurface.value === 'browser') {
-    return 'Chromeで Ctrl + Tab を押して資料のタブに切り替え'
+    return 'Ctrl + Tab で資料のタブに切り替え'
   }
   return ''
+})
+watch(showReturn, (visible, _, cleanup) => {
+  if (!visible) return
+  const dismiss = () => { showReturn.value = false }
+  window.addEventListener('blur', dismiss)
+  document.addEventListener('visibilitychange', dismiss)
+  const timer = window.setTimeout(dismiss, 10000)
+  cleanup(() => {
+    window.removeEventListener('blur', dismiss)
+    document.removeEventListener('visibilitychange', dismiss)
+    window.clearTimeout(timer)
+  })
+})
+watch(guided, active => {
+  if (active) showReturn.value = false
 })
 watch([fullscreen, pip, stream], () => {
   returnHelpOpen.value = false
@@ -272,6 +296,7 @@ watch(selecting, active => {
 }, { flush: 'sync' })
 
 watch(stream, (current, previous) => {
+  showReturn.value = false
   pipError.value = ''
   if (!current) {
     if (guided.value) step.value = 'source'
@@ -390,8 +415,19 @@ function removeComment(id: string) {
     </XpWindow>
   </main>
 
-  <main v-else ref="player" class="player" aria-label="登壇者" @fullscreenchange="syncFullscreen">
-    <section v-if="hideMirror" class="sharing-notice" role="status">
+  <main v-else ref="player" class="player" :class="{ marked: step === 'output' }" aria-label="登壇者"
+    @fullscreenchange="syncFullscreen">
+    <div v-if="step === 'output'" class="share-banner">
+      ✓ {{ practice ? '練習｜本番で選ぶのはこの画面' : online ? 'この画面を共有してください' : 'この画面を会場に映してください' }}
+    </div>
+    <section v-if="showReturn" class="return-notice" role="status">
+      <strong>発表資料に戻りましょう</strong>
+      <p>{{ returnHelp || (isMac ? '⌘ + Tab' : 'Alt + Tab') + ' で資料のアプリを選択' }}</p>
+      <p v-if="needsMirrorGuard">資料のタブやアプリに切り替えると映像が再開します。</p>
+      <p v-if="pip">確認用の小窓は開いたままにしてください。</p>
+      <XpButton @click="showReturn = false">閉じる</XpButton>
+    </section>
+    <section v-else-if="hideMirror" class="sharing-notice" role="status">
       <strong>{{ sharingTitle }}</strong>
       <p>映り込みを防ぐため、映像を一時的に隠しています。</p>
       <p>発表資料のタブやアプリに切り替えると、映像が自動で再開します。</p>
@@ -429,12 +465,16 @@ function removeComment(id: string) {
       playsinline :disablePictureInPicture="!!pipApi" aria-label="画面収録映像" @dblclick="toggleFullscreen"></video>
     <DanmakuComment v-for="comment in comments" :key="comment.id" :text="comment.text"
       @end="removeComment(comment.id)" />
-    <XpWindow ref="controls" :title="(practice ? '【練習】' : '') + (guided ? '登壇準備' : minimized ? '発表中' : '登壇者画面')" class="controls" :style="panelStyle"
-      :class="{ sharing: stream, guided, moved: panelStyle, minimized }" closable @close="$router.push('/')">
+    <XpWindow ref="controls" :title="(practice ? '【練習】' : '') + (guided ? '登壇準備' : minimized ? '発表中' : '登壇者画面')"
+      class="controls" :style="panelStyle" :class="{ sharing: stream, guided, moved: panelStyle, minimized }" closable
+      @close="$router.push('/')">
       <template #controls>
         <XpButton v-if="minimized && fullscreenFallback" class="display-action" @click="toggleFullscreen">全画面</XpButton>
         <XpButton v-if="minimized && stream && capture.applied.value.autoPip && canOpenPip && !pip && !openingPip"
           class="display-action" @click="openPip()">小窓で表示</XpButton>
+        <a class="wiki-help"
+          href="https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/55m75aoh6icf5zcr44gr-j9Oxigy35F"
+          target="_blank" rel="noopener noreferrer" title="登壇者向けWikiを別タブで開く" aria-label="登壇者向けWikiを別タブで開く">?</a>
         <small v-if="!minimized" class="exit">最小化→</small>
         <XpButton :aria-label="minimized ? 'Restore' : 'Minimize'" :title="minimized ? '操作パネルを元に戻す' : '操作パネルを最小化'"
           @click="minimized = !minimized" />
@@ -444,10 +484,20 @@ function removeComment(id: string) {
       </template>
       <p v-if="captureWarning" role="alert">{{ captureWarning }}</p>
       <div v-if="guided" class="guide">
+        <div class="step-track" aria-label="登壇準備の進捗">
+          <span v-for="(item, index) in steps" :key="item.id" :aria-current="index === stepIndex ? 'step' : undefined">
+            {{ index < stepIndex ? '✓' : index + 1 }} {{ item.label }} </span>
+        </div>
+        <div class="step-progress">
+          <progress aria-label="登壇準備" :value="stepIndex + 1" :max="steps.length" />
+          <b>{{ stepIndex + 1 }}/{{ steps.length }}</b>
+        </div>
         <template v-if="step === 'method'">
           <h2>1　発表方法を選んでください</h2>
-          <input id="online" v-model="online" type="radio" name="method" :value="true"><label for="online">オンライン（Zoom・Slackなど）</label><br>
-          <input id="venue" v-model="online" type="radio" name="method" :value="false"><label for="venue">会場のスクリーンに映す</label>
+          <input id="online" v-model="online" type="radio" name="method" :value="true"><label
+            for="online">オンライン（Zoom・Slackなど）</label><br>
+          <input id="venue" v-model="online" type="radio" name="method" :value="false"><label
+            for="venue">会場のスクリーンに映す</label>
           <p v-if="practice">登壇枠を使わず、本番と同じ操作を試せます。</p>
         </template>
         <template v-else-if="step === 'source'">
@@ -469,7 +519,7 @@ function removeComment(id: string) {
         <template v-else>
           <h2>{{ canOpenPip ? 4 : 3 }}　{{ online ? '会議アプリで画面を共有' : '会場のスクリーンに映す' }}</h2>
           <p v-if="practice" class="practice-note">練習では共有不要です。共有すると練習の様子も映ります。</p>
-          <p v-if="online">ZoomやSlackの「画面共有」を開き、次の名前のタブまたはウィンドウを選びます。</p>
+          <p v-if="online">ZoomやSlackの「画面共有」で、<strong>緑の帯</strong>がある次のタブまたはウィンドウを選びます。</p>
           <p v-else>この登壇者画面を会場のスクリーンに移し、<strong>{{ fullscreen ? '全画面のままにします。' : '下の「全画面」を押します。' }}</strong></p>
           <div class="output-target">
             <div class="sample" aria-hidden="true">
@@ -506,24 +556,35 @@ function removeComment(id: string) {
       <PracticePanel v-if="practice" :capture="capture" @comment="practiceComment" />
       <div class="actions">
         <XpButton icon="guide" v-if="!guided" @click="step = 'method'">登壇準備ガイド</XpButton>
-        <XpButton icon="skip" v-if="guided && (!stream || step === 'method')" :disabled="selecting" @click="finishGuide">案内をスキップ</XpButton>
-        <XpButton icon="back" v-if="step === 'source' || step === 'preview'" :disabled="selecting" @click="step = 'method'">戻る</XpButton>
+        <XpButton icon="skip" v-if="guided && (!stream || step === 'method')" :disabled="selecting"
+          @click="finishGuide">
+          案内をスキップ</XpButton>
+        <XpButton icon="back" v-if="step === 'source' || step === 'preview'" :disabled="selecting"
+          @click="step = 'method'">戻る
+        </XpButton>
         <XpButton icon="back" v-if="step === 'output'" @click="step = canOpenPip ? 'preview' : 'method'">戻る</XpButton>
-        <XpButton icon="next" primary v-if="step === 'method'" @click="step = stream ? (canOpenPip ? 'preview' : 'output') : 'source'">次へ</XpButton>
+        <XpButton icon="next" primary v-if="step === 'method'"
+          @click="step = stream ? (canOpenPip ? 'preview' : 'output') : 'source'">次へ</XpButton>
         <CaptureSettingsDialog v-if="step === 'source' || !guided" :capture="dialogCapture" presenter />
-        <XpButton icon="pip" v-if="stream && canOpenPip && step !== 'method' && !(step === 'output' && pip)" :disabled="openingPip" @click="pip ? closePip() : openPip()">{{ pip ?
-          '小窓を閉じる'
-          :
-          '小窓で表示' }}</XpButton>
-        <XpButton :icon="fullscreen ? 'shrink' : 'expand'" v-if="!guided || step === 'output'" @click="toggleFullscreen">
+        <XpButton icon="pip" v-if="stream && canOpenPip && step !== 'method' && !(step === 'output' && pip)"
+          :disabled="openingPip" @click="pip ? closePip() : openPip()">{{ pip ?
+            '小窓を閉じる'
+            :
+            '小窓で表示' }}</XpButton>
+        <XpButton :icon="fullscreen ? 'shrink' : 'expand'" v-if="!guided || step === 'output'"
+          @click="toggleFullscreen">
           {{ fullscreen ? '全画面を終了' : '全画面' }}
         </XpButton>
         <XpButton icon="stop" v-if="stream && !guided" :disabled="selecting" @click="stopCapture">画面収録停止</XpButton>
         <XpButton icon="screen" :primary="!stream" v-if="step !== 'method'" :disabled="selecting" @click="startCapture">
-          {{ selecting ? '選択中…' : step === 'output' ? '資料を選び直す' : stream || captureWarning ? '再共有' : guided ? '発表資料を選択' : '画面収録開始' }}
+          {{ selecting ? '選択中…' : step === 'output' ? '資料を選び直す' : stream || captureWarning ? '再共有' : guided ? '発表資料を選択'
+            :
+            '画面収録開始' }}
         </XpButton>
-        <XpButton icon="next" primary v-if="step === 'preview'" :disabled="selecting" @click="step = 'output'">次へ</XpButton>
-        <XpButton icon="done" primary v-if="step === 'output'" :disabled="selecting" @click="finishGuide">準備完了</XpButton>
+        <XpButton icon="next" primary v-if="step === 'preview'" :disabled="selecting" @click="step = 'output'">次へ
+        </XpButton>
+        <XpButton icon="done" primary v-if="step === 'output'" :disabled="selecting" @click="finishGuide">準備完了
+        </XpButton>
       </div>
       <template #status>
         <XpStatusBar v-if="practice">練習中・サーバー未接続</XpStatusBar>
@@ -557,6 +618,93 @@ progress {
   place-items: center;
   overflow: hidden;
   background: var(--xp-success);
+}
+
+.marked {
+  --banner-height: clamp(38px, 10dvh, 96px);
+
+  .controls {
+    max-height: calc(100dvh - var(--banner-height) - 2 * var(--xp-space));
+
+    &:not(.moved) {
+      margin-top: calc(var(--banner-height) + var(--xp-space));
+    }
+  }
+}
+
+.share-banner {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--banner-height);
+  display: grid;
+  place-items: center;
+  background: #09682c;
+  color: white;
+  font: bold min(5.6vw, 5.5dvh) / 1.2 var(--xp-font);
+  z-index: 2;
+}
+
+.return-notice {
+  position: absolute;
+  z-index: 3;
+  padding: 1rem;
+  max-width: 85%;
+  max-height: 75%;
+  overflow: auto;
+  text-align: center;
+  background: #102541ed;
+  color: white;
+  border-radius: 6px;
+
+  strong {
+    font-size: clamp(18px, 3vw, 32px);
+  }
+
+  p:first-of-type {
+    color: #ffe893;
+    font-size: 1.2rem;
+  }
+}
+
+.wiki-help {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 19px;
+  height: 19px;
+  margin-right: 2px;
+  border: 1px solid white;
+  border-radius: 3px;
+  background: var(--xp-taskbar);
+  color: white;
+  font: bold 16px Arial, sans-serif;
+  text-decoration: none;
+
+  &:hover,
+  &:focus-visible {
+    outline: 2px solid #ffc35c;
+  }
+}
+
+.step-track,
+.step-progress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  font-size: 12px;
+
+  [aria-current] {
+    color: var(--xp-accent);
+    font-weight: bold;
+  }
+
+  progress {
+    flex: 1;
+    min-width: 0;
+    height: 14px;
+    accent-color: var(--xp-success);
+  }
 }
 
 .pip {
@@ -594,6 +742,10 @@ progress {
   text-wrap: balance;
   padding: 1rem;
   font-size: clamp(16px, 1.6vw, 24px);
+}
+
+.sharing-notice {
+  position: absolute;
 }
 
 .sharing-notice strong {
@@ -694,12 +846,35 @@ video {
 .guide {
   line-height: 1.55;
   margin-bottom: 1rem;
-  h2 { font-size: 1rem; color: var(--xp-accent); }
-  label { margin-block: 0.4rem; cursor: pointer; }
-  ul, ol { padding-left: 1.4rem; }
-  li + li { margin-top: 0.25rem; }
-  .practice-note { background: #fffbdc; padding: 0.35rem 0.6rem; border: 1px solid #dbc889; }
-  .avoid { color: var(--xp-error); }
+
+  h2 {
+    font-size: 1rem;
+    color: var(--xp-accent);
+  }
+
+  label {
+    margin-block: 0.4rem;
+    cursor: pointer;
+  }
+
+  ul,
+  ol {
+    padding-left: 1.4rem;
+  }
+
+  li+li {
+    margin-top: 0.25rem;
+  }
+
+  .practice-note {
+    background: #fffbdc;
+    padding: 0.35rem 0.6rem;
+    border: 1px solid #dbc889;
+  }
+
+  .avoid {
+    color: var(--xp-error);
+  }
 }
 
 .output-target {
@@ -711,7 +886,10 @@ video {
   border: 1px solid #6999db;
   border-radius: 4px;
   padding: 0.55rem;
-  strong { color: #003e98; }
+
+  strong {
+    color: #003e98;
+  }
 
   .sample {
     flex: none;
@@ -723,8 +901,16 @@ video {
     border: 2px solid #1461cc;
     border-radius: 4px;
     font-size: 12px;
-    span { align-self: end; color: #16447a; }
-    b { color: white; text-shadow: 1px 1px 2px black, -1px -1px 2px black; }
+
+    span {
+      align-self: end;
+      color: #16447a;
+    }
+
+    b {
+      color: white;
+      text-shadow: 1px 1px 2px black, -1px -1px 2px black;
+    }
   }
 }
 
@@ -789,6 +975,10 @@ video {
 .exit {
   margin-left: var(--xp-space);
   color: var(--xp-text-secondary);
+
+  @media (max-width: 460px) {
+    display: none;
+  }
 }
 
 .actions {
