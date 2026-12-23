@@ -6,5 +6,5 @@
     "noEmit": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["*.test.ts", "*.test.mts", "../tools/danbench/*.mts", "../tools/danbench/scenario.ts"]
+  "include": ["*.test.ts", "*.test.mts"]
 }

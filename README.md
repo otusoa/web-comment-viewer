@@ -538,30 +538,37 @@ DBマイグレーションと管理者設定の同期は、サーバー起動時
 
 ### 品質チェック（GitHub Actions）
 
-[Quality](.github/workflows/quality.yml) は PR、マージキュー、main への push で実行されます。同じ PR に新しいコミットが届くと古い実行をキャンセルします。
+[Quality](.github/workflows/quality.yml) と [Danbench](.github/workflows/danbench.yml) は PR、マージキュー、main への push で独立して実行されます。同じ PR に新しいコミットが届くと各ワークフローの古い実行をキャンセルします。
 
 | チェック名 | 検査内容 |
 | --- | --- |
 | Workflow lint | actionlint でワークフロー、ShellCheck で CI スクリプトを検査 |
-| Linux quality | ロックファイル固定の本番ビルド、型検査、Vitest、本番コンテナの起動とヘルスチェック、danbench |
+| Linux quality | ロックファイル固定の本番ビルド、アプリとテストの型検査、Vitest、本番コンテナの起動とヘルスチェック |
+| Linux benchmark | danbench 専用の型検査、負荷試験、レポート保存 |
 
 danbench は外部ネットワークを遮断した Linux コンテナで、少人数の投稿、投稿制限、再接続、100人一斉投稿を検証します。
 通信失敗や配信漏れ、参加者への誤配信などがあると失敗します。共有ランナーの負荷によるばらつきを考慮し、遅延や CPU 使用率には合否の基準を設けていません。
 生成済みの HTML と JSON は試験失敗時も実行画面の Artifacts に14日間保存します。
-1,000人の一斉投稿を30秒間追加するには、Actions → Quality → Run workflow で `burst` を有効にします。
+1,000人の一斉投稿を30秒間追加するには、Actions → Danbench → Run workflow で `burst` を有効にします。
 
 Linux と Docker での再現手順です。リポジトリのルートで実行します。
 
 ```bash
-docker build --target build -t danbench:ci-build .
+docker build --target build -t cp-lt:ci-build .
 bash .github/scripts/check.sh typecheck
 bash .github/scripts/check.sh test
 bash .github/scripts/check.sh runtime
-docker build --target danbench -t danbench:ci .
-bash .github/scripts/check.sh bench
 ```
 
-Release Please は独立して動作します。マージ条件にする場合は GitHub の Rulesets で上記2つを必須チェックに指定します。
+負荷試験だけを実行する場合は次の手順を使います。
+
+```bash
+bash .github/scripts/danbench.sh typecheck
+docker build --target danbench -t danbench:ci .
+bash .github/scripts/danbench.sh bench
+```
+
+Release Please は独立して動作します。GitHub の Rulesets で各チェックを個別にマージ条件に指定できます。
 
 ### サーバー負荷試験（danbench）
 
