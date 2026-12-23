@@ -565,7 +565,7 @@ function removeComment(id: string) {
         <XpButton icon="back" v-if="step === 'output'" @click="step = canOpenPip ? 'preview' : 'method'">戻る</XpButton>
         <XpButton icon="next" primary v-if="step === 'method'"
           @click="step = stream ? (canOpenPip ? 'preview' : 'output') : 'source'">次へ</XpButton>
-        <CaptureSettingsDialog v-if="step === 'source' || !guided" :capture="dialogCapture" presenter />
+        <CaptureSettingsDialog :show-button="step === 'source' || !guided" :capture="dialogCapture" presenter />
         <XpButton icon="pip" v-if="stream && canOpenPip && step !== 'method' && !(step === 'output' && pip)"
           :disabled="openingPip" @click="pip ? closePip() : openPip()">{{ pip ?
             '小窓を閉じる'
