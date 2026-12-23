@@ -5,7 +5,7 @@ import type { useScreenCapture } from '../composables/useScreenCapture'
 import XpButton from './xp/XpButton.vue'
 import XpConfirmDialog from './xp/XpConfirmDialog.vue'
 
-const props = defineProps<{ capture: ReturnType<typeof useScreenCapture>; presenter?: boolean }>()
+const props = defineProps<{ capture: ReturnType<typeof useScreenCapture>; presenter?: boolean; showButton: boolean }>()
 const { settings, stream, selecting, showWarning, startCapture } = props.capture
 const draft = ref({ ...settings.value })
 const editing = ref(false)
@@ -35,7 +35,7 @@ function hideNextTime(event: Event) {
 </script>
 
 <template>
-  <XpButton :disabled="selecting" @click="edit">詳細設定</XpButton>
+  <XpButton v-if="showButton" icon="settings" :disabled="selecting" @click="edit">詳細設定</XpButton>
   <XpConfirmDialog v-if="editing" title="画面収録の詳細設定" confirm-label="保存" @confirm="save" @cancel="editing = false">
     <div class="field-row">
       <label for="surface">優先する共有先</label>
