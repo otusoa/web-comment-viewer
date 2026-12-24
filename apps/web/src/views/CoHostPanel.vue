@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import type { CoHostPin } from 'shared'
 import type { useAdminStats } from '../composables/useAdminStats'
 import XpButton from '../components/xp/XpButton.vue'
@@ -10,6 +10,7 @@ import { copyText } from '../copyText'
 
 const props = defineProps<{
   invite?: boolean
+  coHostCache: { state: Ref<{ revision: number; expiresAt: string | null } | undefined> }
   revision: number
   isOpen: boolean
   locked: boolean
@@ -36,9 +37,34 @@ function reset() {
 }
 onBeforeUnmount(reset)
 
+function remember(result: CoHostPin) {
+  const expiresAt = result.pin ? result.expiresAt ?? 'untilClose' : null
+  props.coHostCache.state.value = { revision: result.revision, expiresAt }
+  return expiresAt
+}
+
+function showExpiration(value: string | null) {
+  clearTimeout(timer)
+  expiresAt.value = value
+  if (value && value !== 'untilClose') {
+    timer = window.setTimeout(() => {
+      reset()
+      expiresAt.value = null
+      props.coHostCache.state.value = { revision: props.revision, expiresAt: null }
+    }, Math.max(0, Date.parse(value) - Date.now()))
+  }
+}
+
 async function load() {
   reset()
   const current = generation
+  const cached = props.coHostCache.state.value
+  if (cached?.revision === props.revision &&
+    (cached.expiresAt === null || cached.expiresAt === 'untilClose' || Date.parse(cached.expiresAt) > Date.now())) {
+    showExpiration(cached.expiresAt)
+    return
+  }
+  props.coHostCache.state.value = undefined
   try {
     const result = await props.request<CoHostPin>('cohost')
     if (current !== generation) return
@@ -46,13 +72,7 @@ async function load() {
       await props.refresh()
       return
     }
-    expiresAt.value = result.pin ? result.expiresAt ?? 'untilClose' : null
-    if (result.expiresAt) {
-      timer = window.setTimeout(() => {
-        reset()
-        expiresAt.value = null
-      }, Math.max(0, Date.parse(result.expiresAt) - Date.now()))
-    }
+    showExpiration(remember(result))
   } catch {
     if (current === generation) feedback.value = '取得に失敗しました。'
   }
@@ -71,7 +91,10 @@ function confirm() {
   pending.value = undefined
   if (!action) return
   void props.run(async () => {
-    await props.request('cohost', { revision: props.revision, hours: action === '失効' ? null : hours.value })
+    const result = await props.request<CoHostPin>('cohost', {
+      revision: props.revision, hours: action === '失効' ? null : hours.value,
+    })
+    remember(result)
     await props.refresh()
   })
 }
@@ -81,6 +104,7 @@ async function usePin(copy: boolean) {
   manual.value = feedback.value = ''
   const result = await props.request<CoHostPin>('cohost')
   if (current !== generation) return
+  if (result.revision === props.revision) showExpiration(remember(result))
   if (!result.pin || result.revision !== props.revision) {
     await props.refresh()
     if (current === generation) await load()

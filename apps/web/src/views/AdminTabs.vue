@@ -32,6 +32,7 @@ const venue = computed(() => stats.value.venue)
 const presenter = computed(() => stats.value.presenter)
 const labels = { vacant: '空室', connected: '入室中', reconnecting: '再接続待ち' }
 const pin = ref('')
+const coHostCache = { state: ref<{ revision: number; expiresAt: string | null }>() }
 const feedback = ref('')
 const inviteFeedback = ref('')
 const manualCopy = ref('')
@@ -216,12 +217,12 @@ async function copyPin() {
           <XpButton @click="manualCopy = ''">閉じる</XpButton>
         </template>
       </XpGroupBox>
-      <CoHostPanel v-if="admin && tab === 'invite'" invite :is-open="venue.isOpen" :revision="venue.revision" :locked="locked"
-        :request="request" :run="run" :refresh="refresh" />
+      <CoHostPanel v-if="admin && tab === 'invite'" :co-host-cache="coHostCache" invite :is-open="venue.isOpen"
+        :revision="venue.revision" :locked="locked" :request="request" :run="run" :refresh="refresh" />
     </template>
     <template #cohost>
-      <CoHostPanel v-if="admin && tab === 'cohost'" :is-open="venue.isOpen" :revision="venue.revision" :locked="locked"
-        :request="request" :run="run" :refresh="refresh" />
+      <CoHostPanel v-if="admin && tab === 'cohost'" :co-host-cache="coHostCache" :is-open="venue.isOpen"
+        :revision="venue.revision" :locked="locked" :request="request" :run="run" :refresh="refresh" />
     </template>
     <template #security>
       <XpGroupBox legend="入場制限">
