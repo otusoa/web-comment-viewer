@@ -246,6 +246,30 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(credentials),
   })
   assert.equal(untrusted.status, 403)
+  // 両タブが未認証の状態で送信し、ブラウザが応答を適用する順番を両方検証する。
+  const [adminResponse, hostResponse] = await Promise.all([
+    request('/api/auth/sign-in/username', '', { username: 'tester', password }),
+    request(signIn, '', credentials),
+  ])
+  for (const [firstResponse, lastResponse, role] of [
+    [adminResponse, hostResponse, 'cohost'],
+    [hostResponse, adminResponse, 'admin'],
+  ] as const) {
+    const jar = new Map<string, string>()
+    for (const response of [firstResponse, lastResponse]) {
+      for (const header of response.headers.getSetCookie()) {
+        const [pair, ...attributes] = header.split(';')
+        const name = pair.split('=')[0]
+        if (!['better-auth.session_token', 'cp_lt_cohost'].includes(name)) continue
+        assert.ok(attributes.some(value => value.trim().toLowerCase() === 'path=/'))
+        if (attributes.some(value => value.trim().toLowerCase() === 'max-age=0')) jar.delete(name)
+        else jar.set(name, pair)
+      }
+    }
+    assert.equal(jar.size, 1)
+    const response = await request(stats, [...jar.values()].join('; '))
+    assert.equal((await response.json() as AdminStats).role, role)
+  }
   const hostLogin = async () => {
     const response = await request(signIn, '', credentials)
     // テストではCookieを手動で転送するため、HTTPでブラウザが拒否する属性も確認する。

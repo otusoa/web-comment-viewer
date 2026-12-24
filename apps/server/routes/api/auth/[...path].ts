@@ -1,8 +1,8 @@
-import { HTTPError, defineHandler } from 'h3'
+import { HTTPError, defineHandler, deleteCookie } from 'h3'
 import { getClientIp } from '../../../utils/comment-rate-limit'
 import { recheckAdmins } from '../../../utils/socket-channels'
 import { verifyTurnstile } from '../../../utils/turnstile'
-import { getCoHost } from '../../../utils/require-admin'
+import { coHostCookie, getCoHost } from '../../../utils/require-admin'
 
 const allowed = new Set([
   'POST /api/auth/sign-in/username',
@@ -31,6 +31,10 @@ export default defineHandler(async (event) => {
   // 共有シークレットの検証結果で上書きし、未検証の転送元を認証に渡さない。
   request.headers.set('cf-connecting-ip', getClientIp(event))
   const response = await auth.handler(request)
+  // 別タブで同時にログインした場合、最後に届いた成功応答のロールだけを残す。
+  if (url.pathname === '/api/auth/sign-in/username' && response.ok) {
+    deleteCookie(event, coHostCookie, { path: '/' })
+  }
   if (url.pathname === '/api/auth/sign-out') await recheckAdmins()
   response.headers.set('cache-control', 'no-store')
   return response

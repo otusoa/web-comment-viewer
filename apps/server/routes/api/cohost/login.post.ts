@@ -1,4 +1,4 @@
-import { defineHandler, getCookie, HTTPError, readValidatedBody, setCookie } from 'h3'
+import { defineHandler, deleteCookie, getCookie, HTTPError, readValidatedBody, setCookie } from 'h3'
 import { z } from 'zod'
 import { newToken } from '../../../db/venue-session'
 import { getClientIp } from '../../../utils/comment-rate-limit'
@@ -11,6 +11,9 @@ export default defineHandler(async event => {
   const { pin } = await readValidatedBody(event, z.strictObject({ pin: z.string().max(128) }))
   if (await getOperatorSession(event)) throw new HTTPError({ status: 409 })
   await verifyTurnstile(event, 'cohost_login')
+  const auth = await event.context.auth
+  if (!auth) throw new HTTPError({ status: 503 })
+  const { sessionToken } = (await auth.$context).authCookies
   const options = {
     httpOnly: true, sameSite: 'lax' as const,
     secure: process.env.BETTER_AUTH_URL?.startsWith('https:'),
@@ -28,6 +31,8 @@ export default defineHandler(async event => {
     return result
   }
   if (result.code !== 'OK') throw new HTTPError({ status: 401 })
+  // 同時ログイン時に管理者のCookieが残らないよう、HTTPS用の接頭辞も含めて取得した名前で削除する。
+  deleteCookie(event, sessionToken.name, { ...options, path: sessionToken.attributes.path ?? '/' })
   setCookie(event, coHostCookie, result.token, { ...options, path: '/', expires: result.expiresAt ?? undefined })
   return { role: 'cohost' }
 })
