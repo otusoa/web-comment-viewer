@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.5.0](https://github.com/otusoa/web-comment-viewer/compare/v1.4.0...v1.5.0) (2026-12-24)
+
+
+### Features
+
+* 共同ホスト機能を追加 ([9930198](https://github.com/otusoa/web-comment-viewer/commit/9930198049bba7942106d053eaddaa27126c91c6))
+* 共同ホスト機能を追加し、複数人での開催運営に対応。認証のレートリミット周りを改善 ([b30ef74](https://github.com/otusoa/web-comment-viewer/commit/b30ef741e746316347f5b996a2e229f3c496d01e))
+
+
+### Bug Fixes
+
+* HTTP環境で共同ホストのログイン状態が維持されない問題を修正 ([ea231c9](https://github.com/otusoa/web-comment-viewer/commit/ea231c90d9ec2e5a9887bd3b74104c2c209d4978))
+* ログイン受付票を署名付きCookie方式に変更し、大量発行による認証妨害を防止 ([0a998c4](https://github.com/otusoa/web-comment-viewer/commit/0a998c48dc237cfb3c1ad49144a364ec55d45997))
+* 共同ホストの入場時にPIN入力が免除されない問題を修正 ([7da009f](https://github.com/otusoa/web-comment-viewer/commit/7da009f45b5a800990313aa1c8c3f8b16e7bf1e2))
+* 共同ホスト認証のIP単位の試行制限を50回に緩和 ([b1d2b75](https://github.com/otusoa/web-comment-viewer/commit/b1d2b7547949b49637af5ac6624d7b5cf6d2097e))
+* 管理者と共同ホストの同時ログインによる認証競合を解消 ([d384936](https://github.com/otusoa/web-comment-viewer/commit/d384936bc72b8ef787749d4421f1a6d16c4da48a))
+* 管理者と共同ホストの同時ログインをサーバー側で排他制御 ([1b592fc](https://github.com/otusoa/web-comment-viewer/commit/1b592fc1c675d7a965fb935627287bdb644e3b25))
+
 ## [1.4.0](https://github.com/otusoa/web-comment-viewer/compare/v1.3.0...v1.4.0) (2026-12-24)
 
 
