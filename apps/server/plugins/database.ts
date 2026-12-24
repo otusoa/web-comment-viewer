@@ -17,7 +17,7 @@ export default definePlugin((nitro) => {
   const venue = createVenueService(db)
   const auth = createAuth(db)
   const trustedOrigins = new Set(auth.options.trustedOrigins)
-  const unsubscribe = onStatsChange(() => broadcastAdminStats(venue.settings))
+  const unsubscribe = onStatsChange(() => broadcastAdminStats(venue.statsSettings))
   // 管理者の同期中は認証処理と終了処理で完了を待つ。
   const ready = syncAdmin(db, auth, config).then(() => auth).catch(() => {
     logger.error({ event: 'admin.sync.failed' }, '管理者の同期に失敗したため認証を停止しました')

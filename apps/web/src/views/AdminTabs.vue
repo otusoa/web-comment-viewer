@@ -69,11 +69,18 @@ const actions = computed(() => ({
   kick: ['強制退室', '登壇枠を解放します。本人は再び入室できます。'],
 }))
 const pending = ref<keyof typeof actions.value>()
-const now = ref(Date.now())
-let receivedAt = Date.now()
-const timer = window.setInterval(() => { now.value = Date.now() }, 1000)
+const now = ref(performance.now())
+let receivedAt = performance.now()
+const timer = window.setInterval(() => { now.value = performance.now() }, 1000)
 onBeforeUnmount(() => window.clearInterval(timer))
-watch(stats, () => { receivedAt = now.value = Date.now() })
+watch(stats, () => { receivedAt = now.value = performance.now() })
+const coHostExpiresAt = computed(() => {
+  const expiry = stats.value.coHostExpiresAt
+  if (!expiry || expiry === 'untilClose') return expiry ?? null
+  // 統計の観測時刻に受信後の経過時間を足し、端末の時計のずれを避ける。
+  const serverNow = Date.parse(stats.value.observedAt) + (now.value - receivedAt)
+  return Date.parse(expiry) > serverNow ? expiry : null
+})
 const elapsed = computed(() => {
   if (presenter.value.state === 'vacant') return ''
   const seconds = presenter.value.elapsedSeconds + Math.floor((now.value - receivedAt) / 1000)
@@ -216,12 +223,12 @@ async function copyPin() {
           <XpButton @click="manualCopy = ''">閉じる</XpButton>
         </template>
       </XpGroupBox>
-      <CoHostPanel v-if="admin && tab === 'invite'" invite :is-open="venue.isOpen" :revision="venue.revision" :locked="locked"
-        :request="request" :run="run" :refresh="refresh" />
+      <CoHostPanel v-if="admin && tab === 'invite'" :expires-at="coHostExpiresAt" invite :is-open="venue.isOpen"
+        :revision="venue.revision" :locked="locked" :request="request" :run="run" :refresh="refresh" />
     </template>
     <template #cohost>
-      <CoHostPanel v-if="admin && tab === 'cohost'" :is-open="venue.isOpen" :revision="venue.revision" :locked="locked"
-        :request="request" :run="run" :refresh="refresh" />
+      <CoHostPanel v-if="admin && tab === 'cohost'" :expires-at="coHostExpiresAt" :is-open="venue.isOpen"
+        :revision="venue.revision" :locked="locked" :request="request" :run="run" :refresh="refresh" />
     </template>
     <template #security>
       <XpGroupBox legend="入場制限">
