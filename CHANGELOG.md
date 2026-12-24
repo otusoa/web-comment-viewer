@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.4.0](https://github.com/otusoa/web-comment-viewer/compare/v1.3.0...v1.4.0) (2026-12-24)
+
+
+### Features
+
+* エラーページとエラーハンドラーを追加し、HTTPエラーに対する処理を実装 ([ee9974e](https://github.com/otusoa/web-comment-viewer/commit/ee9974eed334a90680b0c90e69114929540c6ff7))
+* ルーターのエラーハンドリングを改善し、ナビゲーション失敗時の状態管理を追加 ([5a31a00](https://github.com/otusoa/web-comment-viewer/commit/5a31a00d8f06dd848d3d2ac3b93c55bee4e7eef6))
+
 ## [1.3.0](https://github.com/otusoa/web-comment-viewer/compare/v1.2.0...v1.3.0) (2026-12-23)
 
 
