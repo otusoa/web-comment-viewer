@@ -2,6 +2,7 @@ import { HTTPError, defineHandler } from 'h3'
 import { getClientIp } from '../../../utils/comment-rate-limit'
 import { recheckAdmins } from '../../../utils/socket-channels'
 import { verifyTurnstile } from '../../../utils/turnstile'
+import { getCoHost } from '../../../utils/require-admin'
 
 const allowed = new Set([
   'POST /api/auth/sign-in/username',
@@ -23,6 +24,7 @@ export default defineHandler(async (event) => {
   }
   // クライアントが指定した値は使わず、接続元から判定した IP で上書きする。
   if (url.pathname === '/api/auth/sign-in/username') {
+    if (getCoHost(event)) throw new HTTPError({ status: 409 })
     await verifyTurnstile(event, 'admin_login')
     request.headers.delete('x-turnstile-token')
   }

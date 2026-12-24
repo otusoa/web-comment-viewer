@@ -1,4 +1,5 @@
-import { HTTPError, type H3Event } from 'h3'
+import { getCookie, HTTPError, type H3Event } from 'h3'
+import type { OperatorRole } from 'shared'
 import { adminId } from '../db/admin'
 
 export async function getAdminSession(event: H3Event) {
@@ -21,9 +22,33 @@ export async function getAdminSession(event: H3Event) {
   return response
 }
 
+export const coHostCookie = 'cp_lt_cohost'
+
+export function getCoHost(event: H3Event) {
+  return event.context.venue.coHosts.find(getCookie(event, coHostCookie))
+}
+
+export async function getOperatorSession(event: H3Event): Promise<OperatorRole | undefined> {
+  const admin = await getAdminSession(event)
+  const host = getCoHost(event)
+  if (admin && host) throw new HTTPError({ status: 409 })
+  if (admin && admin.user.id !== adminId) throw new HTTPError({ status: 403 })
+  return admin ? 'admin' : host ? 'cohost' : undefined
+}
+
+export async function requireOperator(event: H3Event) {
+  const role = await getOperatorSession(event)
+  if (!role) throw new HTTPError({ status: 401 })
+  event.context.operator = role
+  return role
+}
+
 export async function requireAdmin(event: H3Event) {
-  const response = await getAdminSession(event)
-  if (!response) throw new HTTPError({ status: 401 })
-  if (response.user.id !== adminId) throw new HTTPError({ status: 403 })
-  return response
+  if (await requireOperator(event) !== 'admin') throw new HTTPError({ status: 403 })
+}
+
+declare module 'h3' {
+  interface H3EventContext {
+    operator: OperatorRole
+  }
 }

@@ -5,8 +5,9 @@ import { presenterDisconnected, presenterStatus, resetPresenter, takePresenterFo
 import { commentCount } from './comment-store'
 import { statsChanged } from './stats-events'
 
-export type Channel = 'public' | 'participant' | 'presenter' | 'admin'
+export type Channel = 'public' | 'participant' | 'presenter' | 'admin' | 'cohost'
 interface Connection {
+  hostId?: string
   expiresAt?: number
   timer?: ReturnType<typeof setTimeout>
   refresh?: () => Promise<number | undefined>
@@ -17,6 +18,7 @@ const channels: Record<Channel, Map<Peer, Connection>> = {
   participant: new Map(),
   presenter: new Map(),
   admin: new Map(),
+  cohost: new Map(),
 }
 
 export function detach(channel: Channel, peer: Peer, normal = false) {
@@ -45,6 +47,7 @@ function endEntry(channel: 'participant' | 'presenter', peer: Peer, notice: Venu
 }
 
 function expire(channel: Channel, peer: Peer) {
+  if (channel === 'cohost') logger.info({ event: 'cohost.expired' }, '共同ホストの接続期限が切れました')
   if (channel === 'participant' || channel === 'presenter') {
     endEntry(channel, peer, { type: 'venue.reauth', reason: 'session.expired' })
   } else {
@@ -71,6 +74,12 @@ function scheduleExpiry(channel: Channel, peer: Peer, connection: Connection) {
   if (!connection.expiresAt) return
   const delay = Math.min(connection.expiresAt - Date.now(), 2_147_483_647)
   connection.timer = setTimeout(() => void checkExpiry(channel, peer, connection), delay)
+}
+
+export function revokeCoHosts(id?: string) {
+  for (const [peer, connection] of channels.cohost) {
+    if (!id || connection.hostId === id) disconnect('cohost', peer)
+  }
 }
 
 export function recheckAdmins() {
@@ -106,22 +115,24 @@ export function broadcastComment(comment: Comment) {
 }
 
 export function broadcastVenueState({ isOpen, pinEnabled }: AdminVenue) {
-  for (const channel of ['public', 'admin'] as const) {
+  for (const channel of ['public', 'admin', 'cohost'] as const) {
     for (const peer of channels[channel].keys()) {
       sendToPeer(channel, peer, { type: 'venue.updated', isOpen, pinEnabled })
     }
   }
 }
 
-export function getAdminStats(venue: AdminVenue): AdminStats {
+export function getAdminStats(venue: AdminVenue, role: AdminStats['role']): AdminStats {
   const now = Date.now()
   const connections = {
     public: channels.public.size,
     participant: channels.participant.size,
     presenter: channels.presenter.size,
     admin: channels.admin.size,
+    cohost: channels.cohost.size,
   }
   return {
+    role,
     observedAt: new Date(now).toISOString(),
     venue,
     connections: { ...connections, total: Object.values(connections).reduce((sum, count) => sum + count, 0) },
@@ -131,9 +142,13 @@ export function getAdminStats(venue: AdminVenue): AdminStats {
 }
 
 export function broadcastAdminStats(settings: () => AdminVenue) {
-  if (!channels.admin.size) return
-  const stats = getAdminStats(settings())
-  for (const peer of channels.admin.keys()) sendToPeer('admin', peer, { type: 'admin.stats', stats })
+  if (!channels.admin.size && !channels.cohost.size) return
+  const venue = settings()
+  for (const role of ['admin', 'cohost'] as const) {
+    if (!channels[role].size) continue
+    const stats = getAdminStats(venue, role)
+    for (const peer of channels[role].keys()) sendToPeer(role, peer, { type: 'admin.stats', stats })
+  }
 }
 
 export function revokeVenueSockets(notice: VenueNotice) {

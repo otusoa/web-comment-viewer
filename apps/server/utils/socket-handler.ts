@@ -1,6 +1,7 @@
 import { defineWebSocketHandler } from 'h3'
 import type { Hooks } from 'crossws'
 import { adminId } from '../db/admin'
+import { getCoHost } from './require-admin'
 import { getVenueSession } from './venue-cookie'
 import { attach, detach, sendToPeer, type Channel } from './socket-channels'
 import { claimSlot } from './presenter-slot'
@@ -11,9 +12,11 @@ const command = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('player.leave') }),
 ])
 
-export function socketHandler(channel: Channel) {
+export function socketHandler(route: Exclude<Channel, 'cohost'>) {
   return defineWebSocketHandler((event): Partial<Hooks> => {
     const { venue } = event.context
+    let channel: Channel = route
+    let hostId: string | undefined
     const entry = () => getVenueSession(event)
     const adminExpiry = async () => {
       const auth = await event.context.auth
@@ -32,10 +35,23 @@ export function socketHandler(channel: Channel) {
           return new Response(null, { status: 403 })
         }
         if (channel === 'public') return
-        expiresAt = channel === 'admin' ? await adminExpiry() : entry()?.expiresAt.getTime()
-        if (!expiresAt) return new Response(null, { status: 401 })
+        if (route === 'admin') {
+          expiresAt = await adminExpiry()
+          const host = getCoHost(event)
+          if (host && expiresAt) return new Response(null, { status: 409 })
+          if (host) {
+            channel = 'cohost'
+            hostId = host.id
+            expiresAt = host.expiresAt?.getTime()
+          }
+        } else expiresAt = entry()?.expiresAt.getTime()
+        if (!expiresAt && !hostId) return new Response(null, { status: 401 })
       },
       open(peer) {
+        if (channel === 'cohost' && (!hostId || getCoHost(event)?.id !== hostId)) {
+          peer.close(4003)
+          return
+        }
         // 握手中に入場権限が失効した接続を登録しない。
         if ((channel === 'participant' || channel === 'presenter') && !entry()) {
           peer.close(venue.settings().isOpen ? 4003 : 4004)
@@ -46,8 +62,8 @@ export function socketHandler(channel: Channel) {
           joinTimer = setTimeout(() => peer.close(1008, 'Join timeout'), 5000)
           return
         }
-        attach(channel, peer, { expiresAt, refresh: channel === 'admin' ? adminExpiry : undefined })
-        if (channel === 'public' || channel === 'admin') {
+        attach(channel, peer, { expiresAt, hostId, refresh: channel === 'admin' ? adminExpiry : undefined })
+        if (channel === 'public' || channel === 'admin' || channel === 'cohost') {
           const { isOpen, pinEnabled } = venue.settings()
           sendToPeer(channel, peer, { type: 'venue.updated', isOpen, pinEnabled })
         }

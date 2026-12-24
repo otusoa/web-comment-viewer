@@ -4,11 +4,12 @@ import type { AdminPin, AdminVenue, UpdateVenueRequest } from 'shared'
 import { createPinCipher } from '../utils/venue-pin'
 import { logger } from '../utils/logger'
 import { clearComments } from '../utils/comment-store'
-import { broadcastVenueState, revokeVenueSockets } from '../utils/socket-channels'
+import { broadcastVenueState, revokeCoHosts, revokeVenueSockets } from '../utils/socket-channels'
 import type { openDatabase } from './index'
-import { pinAttempt, venue, venueSession } from './schema'
+import { coHostSession, pinAttempt, venue, venueSession } from './schema'
 import { verifyPin } from './pin-attempt'
 import { createVenueSessions } from './venue-session'
+import { createCoHosts } from './co-host'
 import { statsChanged } from '../utils/stats-events'
 
 type Database = ReturnType<typeof openDatabase>
@@ -56,6 +57,7 @@ export function createVenueService(db: Database) {
 
     const opening = !current.isOpen && isOpen
     const closing = current.isOpen && !isOpen
+    const endHosts = closing && current.encryptedCoHostPin !== null && current.coHostPinExpiresAt === null
     const revoke = closing || regenerate || (current.isOpen && !current.pinEnabled && pinEnabled)
     let encryptedPin = current.encryptedPin
     if (closing) encryptedPin = null
@@ -66,15 +68,21 @@ export function createVenueService(db: Database) {
     const updated = db.transaction(tx => {
       const row = tx.update(venue).set({
         isOpen, pinEnabled, encryptedPin,
+        ...(endHosts && {
+          encryptedCoHostPin: null,
+          coHostAccessVersion: current.coHostAccessVersion + 1,
+        }),
         openedAt: opening ? new Date() : closing ? null : current.openedAt,
         revision: current.revision + 1,
         accessVersion: current.accessVersion + Number(revoke),
       }).where(and(eq(venue.id, venueId), eq(venue.revision, input.revision))).returning().get()
       if (!row) throw conflict()
+      if (endHosts) tx.delete(coHostSession).where(eq(coHostSession.venueId, venueId)).run()
       if (revoke) tx.delete(venueSession).where(eq(venueSession.venueId, venueId)).run()
-      if (closing) tx.delete(pinAttempt).run()
+      if (closing) tx.delete(pinAttempt).where(eq(pinAttempt.purpose, 'entry')).run()
       return settings(row)
     })
+    if (endHosts) revokeCoHosts()
     if (closing) clearComments()
     if (revoke) {
       revokeVenueSockets(closing
@@ -89,6 +97,7 @@ export function createVenueService(db: Database) {
 
   return {
     sessions: createVenueSessions(db),
+    coHosts: createCoHosts(db, () => getVenue(db)),
     settings: () => settings(getVenue(db)),
     update: (input: UpdateVenueRequest) => change(input),
     regenerate: (revision: number) => change({ revision }, true),

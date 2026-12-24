@@ -3,8 +3,7 @@ import { getRateLimitKey } from '../../../utils/comment-rate-limit'
 import { defineHandler, getCookie, readValidatedBody, setCookie } from 'h3'
 import { z } from 'zod'
 import type { VenueEntryResult } from 'shared'
-import { adminId } from '../../../db/admin'
-import { getAdminSession } from '../../../utils/require-admin'
+import { getOperatorSession } from '../../../utils/require-admin'
 import { verifyTurnstile } from '../../../utils/turnstile'
 import { getVenueSession, issueVenueCookie } from '../../../utils/venue-cookie'
 
@@ -13,7 +12,7 @@ const browserCookie = 'cp_lt_browser'
 
 export default defineHandler(async (event): Promise<VenueEntryResult> => {
   const { pin } = await readValidatedBody(event, entry)
-  const session = await getAdminSession(event)
+  const session = await getOperatorSession(event)
   const venue = event.context.venue
   const { isOpen, pinEnabled, revision } = venue.settings()
   const existing = getVenueSession(event)
@@ -23,12 +22,13 @@ export default defineHandler(async (event): Promise<VenueEntryResult> => {
   }
   if (existing) return { code: 'OK' }
   await verifyTurnstile(event, 'room_entry')
+  const exempt = session && await getOperatorSession(event) === session
   // 外部検証中に開催状態やPINが変わった場合は入場条件を再取得する。
   if (venue.settings().revision !== revision) {
     event.res.status = 409
     return { code: 'ENTRY_CHANGED' }
   }
-  if (!pinEnabled || session?.user.id === adminId) {
+  if (!pinEnabled || exempt) {
     issueVenueCookie(event)
     return { code: 'OK' }
   }
