@@ -7,7 +7,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, vi } from 'vitest'
-import type { AdminStats, CoHostPin } from '../packages/shared/src/index.ts'
+import type { AdminStats, CoHostPin, VenueSessionStatus } from '../packages/shared/src/index.ts'
 
 test.each([
   ['site', '', '両方のキー'],
@@ -318,7 +318,17 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   await request(venue, host, { revision: 8, isOpen: true })
   await request('/api/admin/pin', host)
   await request(venue, admin, { revision: 9, pinEnabled: true })
+  // 投稿・登壇画面は入場前に requiresPin を見て自動入場するか決める。
+  const entryStatus = async (cookie: string) =>
+    (await request('/api/venue/session', cookie)).json() as Promise<VenueSessionStatus>
+  assert.equal((await entryStatus('')).requiresPin, true)
+  assert.equal((await entryStatus(admin)).requiresPin, false)
+  const beforeEntry = await entryStatus(host)
+  assert.equal(beforeEntry.requiresPin, false)
+  assert.equal(beforeEntry.admitted, false)
+  if (enabled) await request(enter, host, {}, 403, '')
   const admitted = cookieOf(await request(enter, host, {}), 'cp_lt_venue=')
+  assert.equal((await entryStatus(host + '; ' + admitted)).admitted, true)
   const connect = (cookie: string) => new WebSocket(origin.replace('http:', 'ws:') + '/ws/admin', {
     headers: { origin, cookie },
   })
@@ -354,6 +364,7 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   assert.ok(hostMessages.includes('admin.stats'))
   assert.ok(!hostMessages.includes('comment.created'))
   await request(stats, otherHost, undefined, 401)
+  assert.equal((await entryStatus(otherHost)).requiresPin, true)
   await request(comments, stillEntered)
   await request(signIn, '', credentials, 401)
   const current = cookieOf(await request(signIn, '', { pin: replacement.pin }), 'cp_lt_cohost=')
