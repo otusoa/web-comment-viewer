@@ -58,6 +58,8 @@ export interface CoHostPin {
 }
 
 export interface AdminStats {
+  // 管理者のみ。未発行・失効時はnull、開催限定はuntilClose、時間指定はISO日時。
+  coHostExpiresAt?: string | null
   role: OperatorRole
   observedAt: string
   venue: AdminVenue

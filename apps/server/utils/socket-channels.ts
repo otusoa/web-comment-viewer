@@ -122,7 +122,9 @@ export function broadcastVenueState({ isOpen, pinEnabled }: AdminVenue) {
   }
 }
 
-export function getAdminStats(venue: AdminVenue, role: AdminStats['role']): AdminStats {
+type StatsSettings = { venue: AdminVenue; coHostExpiresAt: string | null }
+
+export function getAdminStats({ venue, coHostExpiresAt }: StatsSettings, role: AdminStats['role']): AdminStats {
   const now = Date.now()
   const connections = {
     public: channels.public.size,
@@ -133,6 +135,7 @@ export function getAdminStats(venue: AdminVenue, role: AdminStats['role']): Admi
   }
   return {
     role,
+    ...(role === 'admin' && { coHostExpiresAt }),
     observedAt: new Date(now).toISOString(),
     venue,
     connections: { ...connections, total: Object.values(connections).reduce((sum, count) => sum + count, 0) },
@@ -141,12 +144,12 @@ export function getAdminStats(venue: AdminVenue, role: AdminStats['role']): Admi
   }
 }
 
-export function broadcastAdminStats(settings: () => AdminVenue) {
+export function broadcastAdminStats(settings: () => StatsSettings) {
   if (!channels.admin.size && !channels.cohost.size) return
-  const venue = settings()
+  const snapshot = settings()
   for (const role of ['admin', 'cohost'] as const) {
     if (!channels[role].size) continue
-    const stats = getAdminStats(venue, role)
+    const stats = getAdminStats(snapshot, role)
     for (const peer of channels[role].keys()) sendToPeer(role, peer, { type: 'admin.stats', stats })
   }
 }

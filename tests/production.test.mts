@@ -244,8 +244,12 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
     (await request(manage, admin, { revision, hours })).json() as Promise<CoHostPin>
   await request(manage, admin, { revision: 7, hours: 'untilClose' }, 409)
   await request(manage, admin, { revision: 7, hours: 2 }, 400)
+  const adminStats = async () => (await request(stats, admin)).json() as Promise<AdminStats>
   const issued = await generate(7, 1)
+  const timed = await adminStats()
+  assert.equal(timed.coHostExpiresAt, issued.expiresAt)
   assert.ok(issued.pin)
+  assert.equal(JSON.stringify(timed).includes(issued.pin), false)
   assert.match(issued.pin, /^[A-HJ-NP-Z2-9]{12}$/)
   await request(manage, admin, { revision: 7, hours: null }, 409)
   const credentials = { pin: issued.pin.toLowerCase() }
@@ -338,6 +342,7 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   await waitFor(second, 'message')
   const snapshot = await (await request(stats, host)).json() as AdminStats
   assert.equal(snapshot.role, 'cohost')
+  assert.equal('coHostExpiresAt' in snapshot, false)
   assert.equal(snapshot.connections.cohost, 2)
   const hostMessages: string[] = []
   second.addEventListener('message', event => hostMessages.push(JSON.parse(event.data).type))
@@ -357,8 +362,19 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   await request(venue, otherHost, { revision: 11, isOpen: true })
   await request(comments, admitted, undefined, 403)
   const stillEntered = cookieOf(await request(enter, otherHost, {}), 'cp_lt_venue=')
+  const adminSocket = connect(admin)
+  let latestStats: AdminStats | undefined
+  adminSocket.addEventListener('message', event => {
+    const message = JSON.parse(event.data)
+    if (message.type === 'admin.stats') latestStats = message.stats
+  })
+  await waitFor(adminSocket, 'open')
   const hostsRevoked = waitFor(second, 'close')
   const replacement = await generate(12, 6)
+  await vi.waitFor(() => assert.equal(latestStats?.coHostExpiresAt, replacement.expiresAt))
+  assert.ok(replacement.pin)
+  assert.equal(JSON.stringify(latestStats).includes(replacement.pin), false)
+  adminSocket.close()
   assert.notEqual(replacement.pin, issued.pin)
   assert.equal((await hostsRevoked).code, 4003)
   assert.ok(hostMessages.includes('admin.stats'))
@@ -375,7 +391,9 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   assert.equal((await removed).code, 4003)
   await request(stats, current, undefined, 401)
   await request(comments, stillEntered)
+  assert.equal((await adminStats()).coHostExpiresAt, null)
   const limited = await generate(14, 'untilClose')
+  assert.equal((await adminStats()).coHostExpiresAt, 'untilClose')
   assert.ok(limited.pin)
   assert.equal(limited.expiresAt, null)
   const limitedLogin = { pin: limited.pin }
@@ -385,6 +403,7 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   const finished = waitFor(limitedSocket, 'close')
   await request(venue, limitedHost, { revision: 15, isOpen: false })
   assert.equal((await finished).code, 4003)
+  assert.equal((await adminStats()).coHostExpiresAt, null)
   assert.deepEqual(await (await request(manage, admin)).json(), { revision: 16, pin: null, expiresAt: null })
   await request(venue, admin, { revision: 16, isOpen: true })
   await request(stats, limitedHost, undefined, 401)

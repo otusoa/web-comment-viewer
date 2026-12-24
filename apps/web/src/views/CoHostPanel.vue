@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref, watch, type Ref } from 'vue'
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import type { CoHostPin } from 'shared'
 import type { useAdminStats } from '../composables/useAdminStats'
 import XpButton from '../components/xp/XpButton.vue'
@@ -10,7 +10,7 @@ import { copyText } from '../copyText'
 
 const props = defineProps<{
   invite?: boolean
-  coHostCache: { state: Ref<{ revision: number; expiresAt: string | null } | undefined> }
+  expiresAt: string | null
   revision: number
   isOpen: boolean
   locked: boolean
@@ -21,63 +21,18 @@ const props = defineProps<{
 const durationSelect = ref<HTMLSelectElement>()
 const hours = ref<number | 'untilClose'>(1)
 const pending = ref<'発行' | '再生成' | '失効'>()
-const expiresAt = ref<string | null>()
 const visible = ref('')
 const feedback = ref('')
 const manual = ref('')
-let timer: number | undefined
 let generation = 0
 
 function reset() {
   generation++
-  clearTimeout(timer)
   visible.value = manual.value = feedback.value = ''
   pending.value = undefined
-  expiresAt.value = undefined
 }
 onBeforeUnmount(reset)
-
-function remember(result: CoHostPin) {
-  const expiresAt = result.pin ? result.expiresAt ?? 'untilClose' : null
-  props.coHostCache.state.value = { revision: result.revision, expiresAt }
-  return expiresAt
-}
-
-function showExpiration(value: string | null) {
-  clearTimeout(timer)
-  expiresAt.value = value
-  if (value && value !== 'untilClose') {
-    timer = window.setTimeout(() => {
-      reset()
-      expiresAt.value = null
-      props.coHostCache.state.value = { revision: props.revision, expiresAt: null }
-    }, Math.max(0, Date.parse(value) - Date.now()))
-  }
-}
-
-async function load() {
-  reset()
-  const current = generation
-  const cached = props.coHostCache.state.value
-  if (cached?.revision === props.revision &&
-    (cached.expiresAt === null || cached.expiresAt === 'untilClose' || Date.parse(cached.expiresAt) > Date.now())) {
-    showExpiration(cached.expiresAt)
-    return
-  }
-  props.coHostCache.state.value = undefined
-  try {
-    const result = await props.request<CoHostPin>('cohost')
-    if (current !== generation) return
-    if (result.revision !== props.revision) {
-      await props.refresh()
-      return
-    }
-    showExpiration(remember(result))
-  } catch {
-    if (current === generation) feedback.value = '取得に失敗しました。'
-  }
-}
-watch(() => props.revision, load, { immediate: true })
+watch([() => props.revision, () => props.expiresAt], reset)
 
 async function openIssueDialog(action: '発行' | '再生成') {
   hours.value = props.isOpen ? 'untilClose' : 1
@@ -91,10 +46,10 @@ function confirm() {
   pending.value = undefined
   if (!action) return
   void props.run(async () => {
-    const result = await props.request<CoHostPin>('cohost', {
+    await props.request('cohost', {
       revision: props.revision, hours: action === '失効' ? null : hours.value,
     })
-    remember(result)
+    reset()
     await props.refresh()
   })
 }
@@ -104,10 +59,9 @@ async function usePin(copy: boolean) {
   manual.value = feedback.value = ''
   const result = await props.request<CoHostPin>('cohost')
   if (current !== generation) return
-  if (result.revision === props.revision) showExpiration(remember(result))
-  if (!result.pin || result.revision !== props.revision) {
+  if (result.revision !== props.revision || !result.pin) {
     await props.refresh()
-    if (current === generation) await load()
+    if (current === generation) feedback.value = '設定が更新されました。もう一度お試しください。'
     return
   }
   if (!copy) {
@@ -144,15 +98,13 @@ async function usePin(copy: boolean) {
         </div>
       </template>
     </template>
-    <template v-else-if="expiresAt === null">
+    <template v-else>
       <p v-if="invite">「共同ホスト」タブで専用PINを発行してください。</p>
       <template v-else>
         <p>有効なPINはありません。開催前にも発行できます。</p>
         <XpButton :disabled="locked" @click="openIssueDialog('発行')">PINを発行</XpButton>
       </template>
     </template>
-    <XpButton v-else-if="feedback" @click="load">再試行</XpButton>
-    <span v-else>確認中…</span>
     <p v-if="feedback" role="status">{{ feedback }}</p>
     <template v-if="manual">
       <label>手動でコピーしてください。

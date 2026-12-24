@@ -99,6 +99,15 @@ export function createVenueService(db: Database) {
     sessions: createVenueSessions(db),
     coHosts: createCoHosts(db, () => getVenue(db)),
     settings: () => settings(getVenue(db)),
+    statsSettings() {
+      const state = getVenue(db)
+      const expiry = state.coHostPinExpiresAt
+      const active = state.encryptedCoHostPin && (expiry ? expiry.getTime() > Date.now() : state.isOpen)
+      return {
+        venue: settings(state),
+        coHostExpiresAt: active ? expiry?.toISOString() ?? 'untilClose' : null,
+      }
+    },
     update: (input: UpdateVenueRequest) => change(input),
     regenerate: (revision: number) => change({ revision }, true),
     verifyPin: (key: string, input?: string) => verifyPin(db, key, input, () => reveal().pin),
