@@ -17,6 +17,9 @@ router.onError(error => {
   console.error(error)
   navigationFailed.value = true
 })
+router.afterEach((_to, _from, failure) => {
+  if (!failure) navigationFailed.value = false
+})
 const app = createApp(App, { status, navigationFailed }).use(createHead())
 if (!status) app.use(router)
 app.mount(root)
