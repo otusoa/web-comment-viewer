@@ -1,5 +1,6 @@
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { deleteCookie, getCookie, HTTPError, setCookie, type H3Event } from 'h3'
-import { newToken, tokenHash } from '../db/venue-session'
+import { newToken } from '../db/venue-session'
 
 const cookie = 'cp_lt_login'
 const lifetime = 30 * 60
@@ -8,45 +9,53 @@ const options = {
   secure: process.env.BETTER_AUTH_URL?.startsWith('https:'),
 }
 
-// 単一サーバー内で、両方のログイン先が同じブラウザの受付票を共有する。
-const tickets = new Map<string, { expires: number; busy: boolean }>()
+// 使用済み記録が消える再起動時に、以前の受付票もまとめて無効にする。
+const signingKey = randomBytes(32)
+const tickets = new Map<string, 'busy' | 'used'>()
 
-function keyOf(event: H3Event) {
-  const token = getCookie(event, cookie)
-  return token && /^[\w-]{43}$/.test(token) ? tokenHash(token) : ''
+function sign(payload: string) {
+  return createHmac('sha256', signingKey).update(payload).digest('base64url')
+}
+
+function readTicket(event: H3Event) {
+  const value = getCookie(event, cookie)
+  if (!value) return
+  const match = /^(\d{13})\.([\w-]{43})\.([\w-]{43})$/.exec(value)
+  if (!match) return
+  const [, timestamp, id, signature] = match
+  const expires = Number(timestamp)
+  if (expires <= Date.now()) return
+  const expected = sign(timestamp + '.' + id)
+  if (!timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) return
+  return { id, expires }
 }
 
 export function prepareLogin(event: H3Event) {
-  const now = Date.now()
-  const current = tickets.get(keyOf(event))
-  if (current && (current.busy || current.expires > now)) return
-  // 期限切れと古い未使用分を整理し、認証中の受付票は保持する。
-  for (const [key, ticket] of tickets) {
-    if (ticket.expires > now && tickets.size < 10000) break
-    if (!ticket.busy) tickets.delete(key)
-  }
-  if (tickets.size >= 10000) throw new HTTPError({ status: 503 })
-  const token = newToken()
-  tickets.set(tokenHash(token), { expires: now + lifetime * 1000, busy: false })
-  setCookie(event, cookie, token, { ...options, maxAge: lifetime })
+  const current = readTicket(event)
+  if (current && tickets.get(current.id) !== 'used') return
+  // 発行時はサーバーに保存せず、期限とランダムなIDをまとめて署名する。
+  const payload = (Date.now() + lifetime * 1000) + '.' + newToken()
+  setCookie(event, cookie, payload + '.' + sign(payload), { ...options, maxAge: lifetime })
 }
 
 export async function runLogin<T>(event: H3Event, login: () => Promise<T>) {
-  const key = keyOf(event)
-  const ticket = tickets.get(key)
-  if (!ticket || ticket.expires <= Date.now()) throw new HTTPError({ status: 428 })
-  if (ticket.busy) throw new HTTPError({ status: 409 })
-  // 非同期の認証を始める前に確保し、成功した受付票は遅れて届いたリクエストにも再利用させない。
-  ticket.busy = true
+  const ticket = readTicket(event)
+  if (!ticket) throw new HTTPError({ status: 428 })
+  const { id, expires } = ticket
+  const state = tickets.get(id)
+  if (state === 'used') throw new HTTPError({ status: 428 })
+  if (state === 'busy') throw new HTTPError({ status: 409 })
+
+  // 認証開始前に確保し、失敗時は同じ受付票で再試行できるようにする。
+  tickets.set(id, 'busy')
   try {
     const result = await login()
-    if (result instanceof Response ? !result.ok : (event.res.status ?? 200) >= 400) {
-      return result
-    }
-    tickets.delete(key)
+    if (result instanceof Response ? !result.ok : (event.res.status ?? 200) >= 400) return result
+    tickets.set(id, 'used')
+    setTimeout(() => tickets.delete(id), Math.max(0, expires - Date.now())).unref()
     deleteCookie(event, cookie, options)
     return result
   } finally {
-    ticket.busy = false
+    if (tickets.get(id) === 'busy') tickets.delete(id)
   }
 }

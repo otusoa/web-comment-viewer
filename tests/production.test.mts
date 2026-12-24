@@ -301,9 +301,11 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
     return cookieOf(response, 'cp_lt_cohost=')
   }
   const host = await hostLogin()
+  const beforeRestart = await prepareLogin()
   await stop()
   server = start()
   await ready()
+  await request(signIn, beforeRestart, credentials, 428)
   await request(stats, host)
   assert.deepEqual(await (await request(manage, admin)).json(), issued)
   const otherHost = await hostLogin()
