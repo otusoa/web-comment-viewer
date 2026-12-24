@@ -246,7 +246,19 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(credentials),
   })
   assert.equal(untrusted.status, 403)
-  const hostLogin = async () => cookieOf(await request(signIn, '', credentials), 'cp_lt_cohost=')
+  const hostLogin = async () => {
+    const response = await request(signIn, '', credentials)
+    // テストではCookieを手動で転送するため、HTTPでブラウザが拒否する属性も確認する。
+    for (const name of ['cp_lt_host_browser', 'cp_lt_cohost']) {
+      const cookie = response.headers.getSetCookie().find(value => value.startsWith(name + '='))
+      assert.ok(cookie, name)
+      const attributes = cookie.split(';').slice(1).map(value => value.trim().toLowerCase())
+      assert.equal(attributes.includes('secure'), false, name)
+      assert.ok(attributes.includes('httponly'), name)
+      assert.ok(attributes.includes('samesite=lax'), name)
+    }
+    return cookieOf(response, 'cp_lt_cohost=')
+  }
   const host = await hostLogin()
   await stop()
   server = start()

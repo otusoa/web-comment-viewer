@@ -13,7 +13,7 @@ export default defineHandler(async event => {
   await verifyTurnstile(event, 'cohost_login')
   const options = {
     httpOnly: true, sameSite: 'lax' as const,
-    secure: !import.meta.dev || process.env.BETTER_AUTH_URL?.startsWith('https:'),
+    secure: process.env.BETTER_AUTH_URL?.startsWith('https:'),
   }
   let browser = getCookie(event, 'cp_lt_host_browser')
   if (!browser || !/^[\w-]{43}$/.test(browser)) {
