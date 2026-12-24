@@ -78,10 +78,19 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   }
   await ready()
 
+  async function prepareLogin(): Promise<string> {
+    const response = await fetch(origin + '/api/operator/prepare', { method: 'POST', headers: { origin } })
+    assert.equal(response.status, 200)
+    return cookieOf(response, 'cp_lt_login=')
+  }
+
   async function request(path: string, cookie = '', body?: object, status = 200, token?: string) {
     const action = path === '/api/auth/sign-in/username' ? 'admin_login'
       : path === '/api/cohost/login' ? 'cohost_login'
       : path === '/api/venue/enter' ? 'room_entry' : ''
+    if ((action === 'admin_login' || action === 'cohost_login') && !cookie.includes('cp_lt_login=')) {
+      cookie = [cookie, await prepareLogin()].filter(Boolean).join('; ')
+    }
     const headers = new Headers({ origin, cookie, 'content-type': 'application/json' })
     if (enabled && action && token !== '') headers.set('x-turnstile-token', token ?? action)
     const response = await fetch(origin + path, {
@@ -246,30 +255,38 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(credentials),
   })
   assert.equal(untrusted.status, 403)
-  // 両タブが未認証の状態で送信し、ブラウザが応答を適用する順番を両方検証する。
-  const [adminResponse, hostResponse] = await Promise.all([
-    request('/api/auth/sign-in/username', '', { username: 'tester', password }),
-    request(signIn, '', credentials),
+  // 同一ブラウザの二つのタブから、互いの応答を受け取る前にログインする。
+  const ticket = await prepareLogin()
+  const sameTab = await request('/api/operator/prepare', ticket, {})
+  assert.equal(sameTab.headers.has('set-cookie'), false)
+  await request(signIn, ticket, { pin: 'invalid' }, 401)
+  const simultaneous = (path: string, body: object, action: string) => fetch(origin + path, {
+    method: 'POST', body: JSON.stringify(body),
+    headers: { origin, cookie: ticket, 'content-type': 'application/json', 'x-turnstile-token': action },
+  })
+  const results = await Promise.all([
+    simultaneous('/api/auth/sign-in/username', { username: 'tester', password }, 'admin_login'),
+    simultaneous(signIn, credentials, 'cohost_login'),
   ])
-  for (const [firstResponse, lastResponse, role] of [
-    [adminResponse, hostResponse, 'cohost'],
-    [hostResponse, adminResponse, 'admin'],
-  ] as const) {
-    const jar = new Map<string, string>()
-    for (const response of [firstResponse, lastResponse]) {
-      for (const header of response.headers.getSetCookie()) {
-        const [pair, ...attributes] = header.split(';')
-        const name = pair.split('=')[0]
-        if (!['better-auth.session_token', 'cp_lt_cohost'].includes(name)) continue
-        assert.ok(attributes.some(value => value.trim().toLowerCase() === 'path=/'))
-        if (attributes.some(value => value.trim().toLowerCase() === 'max-age=0')) jar.delete(name)
-        else jar.set(name, pair)
-      }
-    }
-    assert.equal(jar.size, 1)
-    const response = await request(stats, [...jar.values()].join('; '))
-    assert.equal((await response.json() as AdminStats).role, role)
-  }
+  assert.equal(results.filter(response => response.ok).length, 1)
+  const winner = results.find(response => response.ok)!
+  const loser = results.find(response => !response.ok)!
+  assert.ok([409, 428].includes(loser.status))
+  assert.equal(loser.headers.has('set-cookie'), false)
+  const wonAdmin = winner === results[0]
+  const winnerCookie = cookieOf(winner, wonAdmin ? 'better-auth.session_token=' : 'cp_lt_cohost=')
+  const check = await request(stats, winnerCookie)
+  assert.equal((await check.json() as AdminStats).role, wonAdmin ? 'admin' : 'cohost')
+  await request(signIn, ticket, credentials, 428)
+  await request('/api/auth/sign-in/username', ticket, { username: 'tester', password }, 428)
+  const winnerSocket = new WebSocket(origin.replace('http:', 'ws:') + '/ws/admin', {
+    headers: { origin, cookie: winnerCookie },
+  })
+  await waitFor(winnerSocket, 'message')
+  const disconnected = waitFor(winnerSocket, 'close')
+  await request(wonAdmin ? '/api/auth/sign-out' : '/api/cohost/logout', winnerCookie, {})
+  assert.equal((await disconnected).code, 4003)
+  await request(stats, winnerCookie, undefined, 401)
   const hostLogin = async () => {
     const response = await request(signIn, '', credentials)
     // テストではCookieを手動で転送するため、HTTPでブラウザが拒否する属性も確認する。

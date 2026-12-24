@@ -33,14 +33,17 @@ const executable = process.env.K6_BIN || (existsSync(local) ? local : 'k6')
 await withServer(async (origin, password, samples) => {
   async function admin(path: string, body: object, cookie = '') {
     const response = await fetch(origin + '/api/' + path, {
-      method: cookie ? 'PATCH' : 'POST', headers: { origin, cookie, 'content-type': 'application/json' },
+      method: path === 'admin/venue' ? 'PATCH' : 'POST', headers: { origin, cookie, 'content-type': 'application/json' },
       body: JSON.stringify(body), signal: AbortSignal.timeout(15000),
     })
     if (!response.ok) throw Error(path + ' HTTP ' + response.status)
     await response.text()
     return response.headers.getSetCookie().find(c => c.startsWith('better-auth.session_token='))?.split(';')[0]
   }
-  const cookie = await admin('auth/sign-in/username', { username: 'tester', password })
+  const prepared = await fetch(origin + '/api/operator/prepare', { method: 'POST', headers: { origin } })
+  const ticket = prepared.headers.getSetCookie().find(c => c.startsWith('cp_lt_login='))?.split(';')[0]
+  if (!ticket) throw Error('管理者ログインの準備に失敗しました')
+  const cookie = await admin('auth/sign-in/username', { username: 'tester', password }, ticket)
   if (!cookie) throw Error('管理者ログイン失敗')
   await admin('admin/venue', { revision: 0, isOpen: true, pinEnabled: false }, cookie)
 

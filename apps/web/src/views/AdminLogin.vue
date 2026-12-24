@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import XpButton from '../components/xp/XpButton.vue'
 import XpTextBox from '../components/xp/XpTextBox.vue'
@@ -28,6 +28,21 @@ watch(coHost, () => {
   password.value = pin.value = error.value = ''
 })
 
+let preparation: Promise<boolean> | undefined
+
+async function prepare() {
+  const signal = controller.signal
+  const request = async () => (await fetch('/api/operator/prepare', { method: 'POST', signal })).ok
+  try {
+    // 初回に複数タブを開いた場合も、対応ブラウザでは準備用Cookieの発行を直列化する。
+    return await (navigator.locks ? navigator.locks.request('cp-lt-login', { signal }, request) : request())
+  } catch {
+    return false
+  }
+}
+
+onMounted(() => { preparation = prepare() })
+
 async function login() {
   if (busy.value || token.value === null || !ready.value) return
   const headers = new Headers({ 'Content-Type': 'application/json' })
@@ -36,6 +51,10 @@ async function login() {
   busy.value = true
   error.value = ''
   try {
+    if (!await preparation) {
+      preparation = prepare()
+      throw new Error()
+    }
     const response = await fetch(coHost.value ? '/api/cohost/login' : '/api/auth/sign-in/username', {
       method: 'POST',
       headers,
@@ -46,8 +65,11 @@ async function login() {
       await router.replace('/admin')
     } else if (response.status === 403 || response.status === 503) {
       error.value = 'セキュリティチェックを確認できませんでした。再試行してください。'
+    } else if (response.status === 428) {
+      preparation = prepare()
+      error.value = 'ログイン画面の有効期限が切れました。もう一度お試しください。'
     } else if (response.status === 409) {
-      error.value = '認証状態が変わりました。管理画面でログイン状態を確認してください。'
+      error.value = '別のタブでログイン中か、認証状態が変わりました。管理画面を確認してください。'
     } else if (response.status === 429) {
       error.value = 'ログイン試行回数の上限に達しました。5分ほど待ってからお試しください。'
     } else if ([400, 401, 422].includes(response.status)) {
