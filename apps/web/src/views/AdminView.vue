@@ -19,6 +19,7 @@ const loading = ref(true)
 const error = ref('')
 const signingOut = ref(false)
 const saving = ref(false)
+const conflict = ref(false)
 const retry = ref(0)
 let redirectTarget: string | undefined
 
@@ -34,11 +35,17 @@ watch([() => route.path, retry], async ([path], _, onCleanup) => {
   onCleanup(() => controller.abort())
   loading.value = true
   stats.value = undefined
+  conflict.value = false
   error.value = ''
   try {
     const response = await fetch('/api/admin/stats', { signal: controller.signal, cache: 'no-store' })
+    if (response.status === 409) {
+      conflict.value = true
+      error.value = '管理者と共同ホストの認証が重複しています。共同ホストからログアウトしてください。'
+      return
+    }
     if (response.status !== 401 && !response.ok) {
-      error.value = '管理者の認証状態を確認できませんでした。'
+      error.value = '運営者の認証状態を確認できませんでした。'
       return
     }
     const data = response.ok ? await response.json() : undefined
@@ -60,9 +67,10 @@ async function logout() {
   if (signingOut.value) return
   signingOut.value = true
   try {
-    const response = await fetch('/api/auth/sign-out', { method: 'POST' })
+    const host = conflict.value || stats.value?.role === 'cohost'
+    const response = await fetch(host ? '/api/cohost/logout' : '/api/auth/sign-out', { method: 'POST' })
     if (!response.ok) throw new Error()
-    await router.replace('/admin/login')
+    retry.value++
   } catch {
     error.value = 'ログアウトできませんでした。もう一度お試しください。'
   } finally {
@@ -85,6 +93,7 @@ async function logout() {
     <XpWindow v-else-if="error" title="発表場の管理" closable @close="router.replace('/')">
       <p role="alert">{{ error }}</p>
       <div class="window-actions">
+        <XpButton v-if="conflict" :disabled="signingOut" @click="logout">共同ホストからログアウト</XpButton>
         <XpButton @click="retry++">再試行</XpButton>
       </div>
     </XpWindow>

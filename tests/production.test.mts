@@ -7,6 +7,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, vi } from 'vitest'
+import type { AdminStats, CoHostPin, VenueSessionStatus } from '../packages/shared/src/index.ts'
 
 test.each([
   ['site', '', '両方のキー'],
@@ -39,7 +40,10 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   const dir = mkdtempDisposableSync(join(tmpdir(), 'cp-lt-'))
   const password = randomBytes(24).toString('hex')
   const preload = new URL('./mock-siteverify.mjs', import.meta.url).href
-  const server = spawn(process.execPath, ['--import', preload, '.output/server/index.mjs'], {
+  const authSecret = randomBytes(32).toString('hex')
+  const encryptionKey = randomBytes(32).toString('hex')
+  let logs = ''
+  const start = () => spawn(process.execPath, ['--import', preload, '.output/server/index.mjs'], {
     cwd: new URL('../apps/server/', import.meta.url),
     windowsHide: true,
     env: {
@@ -48,28 +52,45 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
       ADMIN_USERNAME: 'tester', ADMIN_PASSWORD: password,
       CLOUDFLARE_ORIGIN_SECRET: 'test-origin',
       DATABASE_URL: 'file:' + join(dir.path, 'test.sqlite'),
-      BETTER_AUTH_URL: origin, BETTER_AUTH_SECRET: randomBytes(32).toString('hex'),
-      VENUE_ENCRYPTION_KEY: randomBytes(32).toString('hex'),
+      BETTER_AUTH_URL: origin, BETTER_AUTH_SECRET: authSecret,
+      VENUE_ENCRYPTION_KEY: encryptionKey,
     },
   })
-  t.onTestFinished(async () => {
+  let server = start()
+  async function stop() {
     if (server.exitCode === null && server.signalCode === null) {
       const exited = once(server, 'exit')
       server.kill()
       await exited
     }
+  }
+  t.onTestFinished(async () => {
+    await stop()
     dir.remove()
   })
-  server.stderr.pipe(process.stderr)
-  server.stdout.resume()
-  await vi.waitFor(async () => {
-    const response = await fetch(origin + '/api/health', { signal: AbortSignal.timeout(1000) })
-    assert.deepEqual(await response.json(), { status: 'ok' })
-  }, { timeout: 10000, interval: 100 })
+  async function ready() {
+    server.stderr.pipe(process.stderr)
+    for (const stream of [server.stdout, server.stderr]) stream.on('data', chunk => { logs += chunk })
+    await vi.waitFor(async () => {
+      const response = await fetch(origin + '/api/health', { signal: AbortSignal.timeout(1000) })
+      assert.deepEqual(await response.json(), { status: 'ok' })
+    }, { timeout: 10000, interval: 100 })
+  }
+  await ready()
+
+  async function prepareLogin(): Promise<string> {
+    const response = await fetch(origin + '/api/operator/prepare', { method: 'POST', headers: { origin } })
+    assert.equal(response.status, 200)
+    return cookieOf(response, 'cp_lt_login=')
+  }
 
   async function request(path: string, cookie = '', body?: object, status = 200, token?: string) {
     const action = path === '/api/auth/sign-in/username' ? 'admin_login'
+      : path === '/api/cohost/login' ? 'cohost_login'
       : path === '/api/venue/enter' ? 'room_entry' : ''
+    if ((action === 'admin_login' || action === 'cohost_login') && !cookie.includes('cp_lt_login=')) {
+      cookie = [cookie, await prepareLogin()].filter(Boolean).join('; ')
+    }
     const headers = new Headers({ origin, cookie, 'content-type': 'application/json' })
     if (enabled && action && token !== '') headers.set('x-turnstile-token', token ?? action)
     const response = await fetch(origin + path, {
@@ -215,4 +236,164 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   await request(venue, admin, { revision: 6, isOpen: false })
   assert.equal((await ended).code, 4004)
   await request(comments, reopened, undefined, 403)
+
+  const manage = '/api/admin/cohost'
+  const signIn = '/api/cohost/login'
+  const stats = '/api/admin/stats'
+  const generate = async (revision: number, hours: number | 'untilClose' | null) =>
+    (await request(manage, admin, { revision, hours })).json() as Promise<CoHostPin>
+  await request(manage, admin, { revision: 7, hours: 'untilClose' }, 409)
+  await request(manage, admin, { revision: 7, hours: 2 }, 400)
+  const issued = await generate(7, 1)
+  assert.ok(issued.pin)
+  assert.match(issued.pin, /^[A-HJ-NP-Z2-9]{12}$/)
+  await request(manage, admin, { revision: 7, hours: null }, 409)
+  const credentials = { pin: issued.pin.toLowerCase() }
+  await request(signIn, admin, credentials, 409)
+  if (enabled) await request(signIn, '', credentials, 403, 'admin_login')
+  const untrusted = await fetch(origin + signIn, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(credentials),
+  })
+  assert.equal(untrusted.status, 403)
+  // 同一ブラウザの二つのタブから、互いの応答を受け取る前にログインする。
+  const ticket = await prepareLogin()
+  const sameTab = await request('/api/operator/prepare', ticket, {})
+  assert.equal(sameTab.headers.has('set-cookie'), false)
+  await request(signIn, ticket, { pin: 'invalid' }, 401)
+  const simultaneous = (path: string, body: object, action: string) => fetch(origin + path, {
+    method: 'POST', body: JSON.stringify(body),
+    headers: { origin, cookie: ticket, 'content-type': 'application/json', 'x-turnstile-token': action },
+  })
+  const results = await Promise.all([
+    simultaneous('/api/auth/sign-in/username', { username: 'tester', password }, 'admin_login'),
+    simultaneous(signIn, credentials, 'cohost_login'),
+  ])
+  assert.equal(results.filter(response => response.ok).length, 1)
+  const winner = results.find(response => response.ok)!
+  const loser = results.find(response => !response.ok)!
+  assert.ok([409, 428].includes(loser.status))
+  assert.equal(loser.headers.has('set-cookie'), false)
+  const wonAdmin = winner === results[0]
+  const winnerCookie = cookieOf(winner, wonAdmin ? 'better-auth.session_token=' : 'cp_lt_cohost=')
+  const check = await request(stats, winnerCookie)
+  assert.equal((await check.json() as AdminStats).role, wonAdmin ? 'admin' : 'cohost')
+  await request(signIn, ticket, credentials, 428)
+  await request('/api/auth/sign-in/username', ticket, { username: 'tester', password }, 428)
+  const winnerSocket = new WebSocket(origin.replace('http:', 'ws:') + '/ws/admin', {
+    headers: { origin, cookie: winnerCookie },
+  })
+  await waitFor(winnerSocket, 'message')
+  const disconnected = waitFor(winnerSocket, 'close')
+  await request(wonAdmin ? '/api/auth/sign-out' : '/api/cohost/logout', winnerCookie, {})
+  assert.equal((await disconnected).code, 4003)
+  await request(stats, winnerCookie, undefined, 401)
+  const hostLogin = async () => {
+    const response = await request(signIn, '', credentials)
+    // テストではCookieを手動で転送するため、HTTPでブラウザが拒否する属性も確認する。
+    for (const name of ['cp_lt_host_browser', 'cp_lt_cohost']) {
+      const cookie = response.headers.getSetCookie().find(value => value.startsWith(name + '='))
+      assert.ok(cookie, name)
+      const attributes = cookie.split(';').slice(1).map(value => value.trim().toLowerCase())
+      assert.equal(attributes.includes('secure'), false, name)
+      assert.ok(attributes.includes('httponly'), name)
+      assert.ok(attributes.includes('samesite=lax'), name)
+    }
+    return cookieOf(response, 'cp_lt_cohost=')
+  }
+  const host = await hostLogin()
+  const beforeRestart = await prepareLogin()
+  await stop()
+  server = start()
+  await ready()
+  await request(signIn, beforeRestart, credentials, 428)
+  await request(stats, host)
+  assert.deepEqual(await (await request(manage, admin)).json(), issued)
+  const otherHost = await hostLogin()
+  await request('/api/auth/sign-in/username', host, { username: 'tester', password }, 409)
+  await request(stats, admin + '; ' + host, undefined, 409)
+  await request(manage, host, undefined, 403)
+  await request(manage, host, { revision: 8, hours: null }, 403)
+  await request('/api/admin/pin/regenerate', host, { revision: 8 }, 403)
+  await request(venue, host, { revision: 8, isOpen: true, pinEnabled: true }, 403)
+  await request(venue, host, { revision: 8, isOpen: true })
+  await request('/api/admin/pin', host)
+  await request(venue, admin, { revision: 9, pinEnabled: true })
+  // 投稿・登壇画面は入場前に requiresPin を見て自動入場するか決める。
+  const entryStatus = async (cookie: string) =>
+    (await request('/api/venue/session', cookie)).json() as Promise<VenueSessionStatus>
+  assert.equal((await entryStatus('')).requiresPin, true)
+  assert.equal((await entryStatus(admin)).requiresPin, false)
+  const beforeEntry = await entryStatus(host)
+  assert.equal(beforeEntry.requiresPin, false)
+  assert.equal(beforeEntry.admitted, false)
+  if (enabled) await request(enter, host, {}, 403, '')
+  const admitted = cookieOf(await request(enter, host, {}), 'cp_lt_venue=')
+  assert.equal((await entryStatus(host + '; ' + admitted)).admitted, true)
+  const connect = (cookie: string) => new WebSocket(origin.replace('http:', 'ws:') + '/ws/admin', {
+    headers: { origin, cookie },
+  })
+  const firstHostSocket = connect(host)
+  await waitFor(firstHostSocket, 'message')
+  const second = connect(otherHost)
+  await waitFor(second, 'message')
+  const snapshot = await (await request(stats, host)).json() as AdminStats
+  assert.equal(snapshot.role, 'cohost')
+  assert.equal(snapshot.connections.cohost, 2)
+  const hostMessages: string[] = []
+  second.addEventListener('message', event => hostMessages.push(JSON.parse(event.data).type))
+  const player = presenter(admitted)
+  await waitFor(player, 'message')
+  const delivered = waitFor(player, 'message')
+  await request(comments, admitted, { text: '共同ホスト配信確認' }, 201)
+  assert.equal(JSON.parse((await delivered).data).type, 'comment.created')
+  const hostKick = waitFor(player, 'close')
+  await request('/api/admin/presenter/kick', host, {})
+  assert.equal((await hostKick).code, 4005)
+  const signedOut = waitFor(firstHostSocket, 'close')
+  await request('/api/cohost/logout', host, {})
+  assert.equal((await signedOut).code, 4003)
+  await request(stats, host, undefined, 401)
+  await request(venue, otherHost, { revision: 10, isOpen: false })
+  await request(venue, otherHost, { revision: 11, isOpen: true })
+  await request(comments, admitted, undefined, 403)
+  const stillEntered = cookieOf(await request(enter, otherHost, {}), 'cp_lt_venue=')
+  const hostsRevoked = waitFor(second, 'close')
+  const replacement = await generate(12, 6)
+  assert.notEqual(replacement.pin, issued.pin)
+  assert.equal((await hostsRevoked).code, 4003)
+  assert.ok(hostMessages.includes('admin.stats'))
+  assert.ok(!hostMessages.includes('comment.created'))
+  await request(stats, otherHost, undefined, 401)
+  assert.equal((await entryStatus(otherHost)).requiresPin, true)
+  await request(comments, stillEntered)
+  await request(signIn, '', credentials, 401)
+  const current = cookieOf(await request(signIn, '', { pin: replacement.pin }), 'cp_lt_cohost=')
+  const third = connect(current)
+  await waitFor(third, 'message')
+  const removed = waitFor(third, 'close')
+  assert.equal((await generate(13, null)).pin, null)
+  assert.equal((await removed).code, 4003)
+  await request(stats, current, undefined, 401)
+  await request(comments, stillEntered)
+  const limited = await generate(14, 'untilClose')
+  assert.ok(limited.pin)
+  assert.equal(limited.expiresAt, null)
+  const limitedLogin = { pin: limited.pin }
+  const limitedHost = cookieOf(await request(signIn, '', limitedLogin), 'cp_lt_cohost=')
+  const limitedSocket = connect(limitedHost)
+  await waitFor(limitedSocket, 'message')
+  const finished = waitFor(limitedSocket, 'close')
+  await request(venue, limitedHost, { revision: 15, isOpen: false })
+  assert.equal((await finished).code, 4003)
+  assert.deepEqual(await (await request(manage, admin)).json(), { revision: 16, pin: null, expiresAt: null })
+  await request(venue, admin, { revision: 16, isOpen: true })
+  await request(stats, limitedHost, undefined, 401)
+  await request(signIn, '', limitedLogin, 401)
+  // ブラウザCookieを共有せず、同一IPの失敗を合算する。
+  for (let n = 2; n <= 50; n++) await request(signIn, '', credentials, n === 50 ? 429 : 401)
+  await request(venue, admin, { revision: 17, isOpen: false })
+  await request(signIn, '', credentials, 429)
+  for (const value of [issued.pin, credentials.pin, host.split('=')[1], encryptionKey, authSecret]) {
+    assert.equal(logs.includes(value), false)
+  }
 })

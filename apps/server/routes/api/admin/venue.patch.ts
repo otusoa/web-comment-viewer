@@ -1,4 +1,5 @@
-import { defineHandler, readValidatedBody } from 'h3'
+import { defineHandler, HTTPError, readValidatedBody } from 'h3'
+import { requireOperator } from '../../../utils/require-admin'
 import { z } from 'zod'
 
 const changes = z.strictObject({
@@ -9,5 +10,7 @@ const changes = z.strictObject({
 
 export default defineHandler(async event => {
   const input = await readValidatedBody(event, changes)
+  const role = await requireOperator(event)
+  if (role === 'cohost' && input.pinEnabled !== undefined) throw new HTTPError({ status: 403 })
   return event.context.venue.update(input)
 })

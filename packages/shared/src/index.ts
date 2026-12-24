@@ -49,10 +49,19 @@ export type PresenterStatus =
   | { state: 'connected'; joinedAt: string; elapsedSeconds: number }
   | { state: 'reconnecting'; joinedAt: string; elapsedSeconds: number; reconnectUntil: string }
 
+export type OperatorRole = 'admin' | 'cohost'
+
+export interface CoHostPin {
+  revision: number
+  pin: string | null
+  expiresAt: string | null
+}
+
 export interface AdminStats {
+  role: OperatorRole
   observedAt: string
   venue: AdminVenue
-  connections: { public: number; participant: number; presenter: number; admin: number; total: number }
+  connections: { public: number; participant: number; presenter: number; admin: number; cohost: number; total: number }
   presenter: PresenterStatus
   commentCount: number
 }

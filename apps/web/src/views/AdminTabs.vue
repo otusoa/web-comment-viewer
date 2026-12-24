@@ -2,10 +2,12 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { AdminPin, AdminStats, AdminVenue, UpdateVenueRequest } from 'shared'
 import XpButton from '../components/xp/XpButton.vue'
+import CoHostPanel from './CoHostPanel.vue'
 import XpConfirmDialog from '../components/xp/XpConfirmDialog.vue'
 import XpGroupBox from '../components/xp/XpGroupBox.vue'
 import XpTabs from '../components/xp/XpTabs.vue'
 import { useAdminStats } from '../composables/useAdminStats'
+import { copyText } from '../copyText'
 import { invitation, rooms, type Room } from '../invitation'
 
 declare const __APP_VERSION__: string
@@ -14,10 +16,14 @@ const props = defineProps<{ initial: AdminStats; signingOut: boolean }>()
 const emit = defineEmits<{ expired: []; logout: []; close: []; busy: [boolean] }>()
 const { stats, connection, error, busy, request, refresh, run } =
   useAdminStats(props.initial, () => emit('expired'))
+const admin = props.initial.role === 'admin'
 const tabs = [
   { id: 'general', label: '全般' },
   { id: 'invite', label: '招待' },
-  { id: 'security', label: 'セキュリティ' },
+  ...(admin ? [
+    { id: 'cohost', label: '共同ホスト' },
+    { id: 'security', label: 'セキュリティ' },
+  ] : []),
   { id: 'status', label: '状態' },
   { id: 'about', label: 'バージョン情報' },
 ]
@@ -97,7 +103,7 @@ async function confirmAction() {
       return refresh()
     }
     const { revision, isOpen, pinEnabled } = edited.value
-    const input: UpdateVenueRequest = { revision, isOpen, pinEnabled }
+    const input: UpdateVenueRequest = admin ? { revision, isOpen, pinEnabled } : { revision, isOpen }
     const saved = action === 'regenerate'
       ? await request<AdminVenue>('pin/regenerate', { revision })
       : await request<AdminVenue>('venue', input)
@@ -140,21 +146,14 @@ async function copyRoom(room: Room, withText: boolean) {
     }
     text = invitation(room, url, result?.pin)
   }
-  try {
-    await navigator.clipboard.writeText(text)
-    if (current()) inviteFeedback.value = `${room.role}用の${withText ? '招待文' : 'URL'}をコピーしました。`
-  } catch {
-    if (current()) manualCopy.value = text
-  }
+  const copied = await copyText(text)
+  if (!current()) return
+  if (copied) inviteFeedback.value = `${room.role}用の${withText ? '招待文' : 'URL'}をコピーしました。`
+  else manualCopy.value = text
 }
 
 async function copyPin() {
-  try {
-    await navigator.clipboard.writeText(pin.value)
-    feedback.value = 'コピーしました。'
-  } catch {
-    feedback.value = 'PINを選択して手動でコピーしてください。'
-  }
+  feedback.value = await copyText(pin.value) ? 'コピーしました。' : 'PINを選択して手動でコピーしてください。'
 }
 </script>
 
@@ -177,17 +176,17 @@ async function copyPin() {
             <output class="pin">{{ pin || '••••••' }}</output>
             <XpButton :disabled="busy" @click="run(showPin)">{{ pin ? '隠す' : '表示' }}</XpButton>
             <XpButton :disabled="!pin || busy" @click="copyPin">コピー</XpButton>
-            <XpButton :disabled="locked || conflict || !edited.isOpen" @click="pending = 'regenerate'">再生成</XpButton>
+            <XpButton v-if="admin" :disabled="locked || conflict || !edited.isOpen" @click="pending = 'regenerate'">再生成</XpButton>
           </div>
           <span role="status">{{ feedback }}</span>
         </template>
         <span v-else>開催中にPINを確認できます。</span>
       </XpGroupBox>
-      <p>ルームのURLと招待文は「招待」タブからコピーできます。</p>
+      <p>{{ admin ? '管理者' : '共同ホスト' }}としてログイン中です。招待文は「招待」タブからコピーできます。</p>
     </template>
     <template #invite>
       <p class="invite-note">
-        <template v-if="!venue.isOpen">開催停止中です。開催前はURLのみコピーできます。</template>
+        <template v-if="!venue.isOpen">開催前の登壇者・参加者向け招待はURLのみコピーできます。</template>
         <template v-else-if="venue.pinEnabled">招待文にはURLと現在の入場用PINが含まれます。</template>
         <template v-else>PINなしで入場できます。招待文にはURLが含まれます。</template>
       </p>
@@ -217,6 +216,12 @@ async function copyPin() {
           <XpButton @click="manualCopy = ''">閉じる</XpButton>
         </template>
       </XpGroupBox>
+      <CoHostPanel v-if="admin && tab === 'invite'" invite :is-open="venue.isOpen" :revision="venue.revision" :locked="locked"
+        :request="request" :run="run" :refresh="refresh" />
+    </template>
+    <template #cohost>
+      <CoHostPanel v-if="admin && tab === 'cohost'" :is-open="venue.isOpen" :revision="venue.revision" :locked="locked"
+        :request="request" :run="run" :refresh="refresh" />
     </template>
     <template #security>
       <XpGroupBox legend="入場制限">
@@ -263,6 +268,7 @@ async function copyPin() {
           <span>参加者　{{ stats.connections.participant }}</span>
           <span>登壇者　{{ stats.connections.presenter }}</span>
           <span>管理者　{{ stats.connections.admin }}</span>
+          <span>共同ホスト　{{ stats.connections.cohost }}</span>
         </div>
       </XpGroupBox>
       <p>コメント保持件数　{{ stats.commentCount }} 件</p>

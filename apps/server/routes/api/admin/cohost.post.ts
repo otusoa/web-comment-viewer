@@ -1,0 +1,14 @@
+import { defineHandler, readValidatedBody } from 'h3'
+import { z } from 'zod'
+import { requireAdmin } from '../../../utils/require-admin'
+
+const change = z.strictObject({
+  revision: z.number().int().nonnegative(),
+  hours: z.union([z.literal(1), z.literal(6), z.literal(12), z.literal(24), z.literal('untilClose'), z.null()]),
+})
+
+export default defineHandler(async event => {
+  const { revision, hours } = await readValidatedBody(event, change)
+  await requireAdmin(event)
+  return event.context.venue.coHosts.change(revision, hours)
+})

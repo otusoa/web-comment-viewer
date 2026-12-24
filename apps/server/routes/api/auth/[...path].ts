@@ -2,6 +2,8 @@ import { HTTPError, defineHandler } from 'h3'
 import { getClientIp } from '../../../utils/comment-rate-limit'
 import { recheckAdmins } from '../../../utils/socket-channels'
 import { verifyTurnstile } from '../../../utils/turnstile'
+import { runLogin } from '../../../utils/operator-login'
+import { getCoHost } from '../../../utils/require-admin'
 
 const allowed = new Set([
   'POST /api/auth/sign-in/username',
@@ -21,13 +23,18 @@ export default defineHandler(async (event) => {
   if (request.method === 'POST' && !event.context.trustedOrigins.has(request.headers.get('origin') ?? '')) {
     throw new HTTPError({ status: 403 })
   }
-  // クライアントが指定した値は使わず、接続元から判定した IP で上書きする。
-  if (url.pathname === '/api/auth/sign-in/username') {
-    await verifyTurnstile(event, 'admin_login')
-    request.headers.delete('x-turnstile-token')
-  }
-  // 共有シークレットの検証結果で上書きし、未検証の転送元を認証に渡さない。
+  // 共有シークレットで検証したIPだけを認証に渡す。
   request.headers.set('cf-connecting-ip', getClientIp(event))
+  if (url.pathname === '/api/auth/sign-in/username') {
+    if (getCoHost(event)) throw new HTTPError({ status: 409 })
+    return runLogin(event, async () => {
+      await verifyTurnstile(event, 'admin_login')
+      request.headers.delete('x-turnstile-token')
+      const response = await auth.handler(request)
+      response.headers.set('cache-control', 'no-store')
+      return response
+    })
+  }
   const response = await auth.handler(request)
   if (url.pathname === '/api/auth/sign-out') await recheckAdmins()
   response.headers.set('cache-control', 'no-store')

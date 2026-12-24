@@ -11,6 +11,7 @@ export function useAdminStats(initial: AdminStats, expired: () => void) {
   let retry: number | undefined
 
   function receive(data: AdminStats) {
+    if (data.role !== initial.role) return expired()
     if (data.venue.revision < stats.value.venue.revision) return
     if (data.observedAt < stats.value.observedAt) return
     stats.value = data
