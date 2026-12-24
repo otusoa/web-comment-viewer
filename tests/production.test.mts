@@ -98,8 +98,13 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   for (const path of ['/', '/rooms/1', '/rooms/1/player', '/rooms/1/post', '/admin', '/admin/login', '/pub/how', '/pub/license']) {
     assert.match(await (await request(path)).text(), /id="app"/)
   }
-  await request('/api/missing', '', undefined, 404)
-  await request('/ws/missing', '', undefined, 404)
+  for (const path of ['/rooms/unknown/page', '/api/missing', '/ws/missing', '/assets/missing.js']) {
+    const response = await fetch(origin + path, { headers: { Accept: 'text/html' } })
+    assert.equal(response.status, 404, path)
+    const html = await response.text()
+    if (path === '/rooms/unknown/page') assert.match(html, /id="app" data-error-status="404"/)
+    else assert.doesNotMatch(html, /id="app"/)
+  }
   assert.deepEqual(await (await request('/api/turnstile')).json(), enabled ? { enabled, siteKey: 'site' } : { enabled })
   if (enabled) {
     for (const token of ['', 'invalid', 'expired', 'room_entry', 'wrong-host']) {

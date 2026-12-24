@@ -11,3 +11,4 @@ apps/server/data/
 *.sqlite-*
 tools/danbench/reports/*
 tools/danbench/.bin/*
+*.log
