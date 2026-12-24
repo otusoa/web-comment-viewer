@@ -389,7 +389,8 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   await request(venue, admin, { revision: 16, isOpen: true })
   await request(stats, limitedHost, undefined, 401)
   await request(signIn, '', limitedLogin, 401)
-  for (let n = 2; n <= 5; n++) await request(signIn, '', credentials, n === 5 ? 429 : 401)
+  // ブラウザCookieを共有せず、同一IPの失敗を合算する。
+  for (let n = 2; n <= 50; n++) await request(signIn, '', credentials, n === 50 ? 429 : 401)
   await request(venue, admin, { revision: 17, isOpen: false })
   await request(signIn, '', credentials, 429)
   for (const value of [issued.pin, credentials.pin, host.split('=')[1], encryptionKey, authSecret]) {

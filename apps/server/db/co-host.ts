@@ -7,7 +7,7 @@ import { statsChanged } from '../utils/stats-events'
 import { logger } from '../utils/logger'
 import type { openDatabase } from './index'
 import { coHostSession, venue } from './schema'
-import { verifyPin } from './pin-attempt'
+import { verifyPin, type CoHostKeys } from './pin-attempt'
 import { newToken, tokenHash } from './venue-session'
 
 export function createCoHosts(db: ReturnType<typeof openDatabase>, read: () => typeof venue.$inferSelect) {
@@ -43,7 +43,7 @@ export function createCoHosts(db: ReturnType<typeof openDatabase>, read: () => t
     return reveal()
   }
 
-  function login(keys: string[], input: string, version: number) {
+  function login(keys: CoHostKeys, input: string, version: number) {
     const state = read()
     if (state.coHostAccessVersion !== version) throw new HTTPError({ status: 409 })
     const result = verifyPin(db, keys, input, () => reveal().pin)

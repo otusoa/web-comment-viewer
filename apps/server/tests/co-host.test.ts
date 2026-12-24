@@ -53,13 +53,24 @@ test('旧DBを移行し、復元後も共同ホストの期限・試行制限と
   const hosts = service.coHosts
   const { pin, expiresAt } = hosts.change(0, 12)
   if (!pin || !expiresAt) throw new Error('発行失敗')
-  expect(() => hosts.login(['ip', 'browser'], pin, 0)).toThrow()
-  const session = hosts.login(['ip', 'browser'], pin, 1)
+  const keys = { ip: 'ip', browser: 'browser' }
+  expect(() => hosts.login(keys, pin, 0)).toThrow()
+  const session = hosts.login(keys, pin, 1)
   if (session.code !== 'OK') throw new Error('ログイン失敗')
-  for (let i = 0; i < 5; i++) hosts.login(['ip' + i, 'browser'], '', 1)
+  for (let i = 0; i < 5; i++) hosts.login({ ...keys, ip: 'ip' + i }, '', 1)
   vi.setSystemTime(Date.now() + 1000)
   const restored = createVenueService(db).coHosts
-  expect(restored.login(['new', 'browser'], pin, 1).code).toBe('PIN_BLOCKED')
+  expect(restored.login({ ...keys, ip: 'new' }, pin, 1).code).toBe('PIN_BLOCKED')
+  expect(restored.login({ ip: 'ip4', browser: 'other' }, pin, 1).code).toBe('OK')
+
+  const shared = { ip: 'shared', browser: 'fresh' }
+  for (let i = 1; i <= 50; i++) {
+    const result = restored.login({ ...shared, browser: String(i) }, '', 1)
+    expect(result.code).toBe(i === 50 ? 'PIN_BLOCKED' : 'PIN_INVALID')
+  }
+  expect(restored.login(shared, pin, 1).code).toBe('PIN_BLOCKED')
+  vi.setSystemTime(Date.now() + 300000)
+  expect(restored.login(shared, pin, 1).code).toBe('OK')
   expect(restored.find(session.token)?.expiresAt).toEqual(expiresAt)
   expect(restored.reveal().pin).toBe(pin)
   vi.setSystemTime(expiresAt.getTime() - 1)

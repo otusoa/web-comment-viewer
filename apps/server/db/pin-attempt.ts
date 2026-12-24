@@ -3,23 +3,30 @@ import { eq } from 'drizzle-orm'
 import type { openDatabase } from './index'
 import { pinAttempt } from './schema'
 
-const maxFailures = 5
+const browserLimit = 5
+const coHostIpLimit = 50
+export type CoHostKeys = { ip: string; browser: string }
 const blockMs = 5 * 60 * 1000
 
 export function verifyPin(
   db: ReturnType<typeof openDatabase>,
-  key: string | string[],
+  key: string | CoHostKeys,
   input: string | undefined,
   reveal: () => string | null,
 ) {
-  const purpose = Array.isArray(key) ? 'cohost' : 'entry'
-  const hashes = (Array.isArray(key) ? key : [key]).map(value =>
-    createHash('sha256').update(value).digest('hex'))
+  const purpose = typeof key === 'string' ? 'entry' : 'cohost'
+  const limits = typeof key === 'string'
+    ? [{ value: key, limit: browserLimit }]
+    : [
+        { value: 'cohost:ip:' + key.ip, limit: coHostIpLimit },
+        { value: 'cohost:browser:' + key.browser, limit: browserLimit },
+      ]
   return db.transaction(tx => {
     const now = Date.now()
-    const attempts = hashes.map(browserIdHash => {
+    const attempts = limits.map(({ value, limit }) => {
+      const browserIdHash = createHash('sha256').update(value).digest('hex')
       const match = eq(pinAttempt.browserIdHash, browserIdHash)
-      return { browserIdHash, match, previous: tx.select().from(pinAttempt).where(match).get() }
+      return { browserIdHash, limit, match, previous: tx.select().from(pinAttempt).where(match).get() }
     })
     const until = Math.max(...attempts.map(a => a.previous?.blockedUntil?.getTime() ?? 0))
     if (until > now) {
@@ -36,14 +43,14 @@ export function verifyPin(
     }
 
     // 制限解除後は最初の失敗から数え直す。
-    let remaining = maxFailures
-    for (const { previous, browserIdHash } of attempts) {
+    let remaining = browserLimit
+    for (const { previous, browserIdHash, limit } of attempts) {
       const failures = previous && !previous.blockedUntil ? previous.failures + 1 : 1
-      const blockedUntil = failures >= maxFailures ? new Date(now + blockMs) : null
+      const blockedUntil = failures >= limit ? new Date(now + blockMs) : null
       const values = { failures, blockedUntil, updatedAt: new Date(now) }
       tx.insert(pinAttempt).values({ browserIdHash, purpose, ...values })
         .onConflictDoUpdate({ target: pinAttempt.browserIdHash, set: values }).run()
-      remaining = Math.min(remaining, maxFailures - failures)
+      remaining = Math.min(remaining, limit - failures)
     }
     if (!remaining) return { code: 'PIN_BLOCKED', retryAfter: blockMs / 1000 } as const
     return { code: 'PIN_INVALID', remaining } as const
