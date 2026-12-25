@@ -5,14 +5,15 @@ import type { Ref } from 'vue'
 import XpButton from './xp/XpButton.vue'
 import type { useScreenCapture } from '../composables/useScreenCapture'
 import { useCaptureDiagnostics } from '../composables/useCaptureDiagnostics'
+import { useRenderKeepAlive } from '../composables/useRenderKeepAlive'
 
 const props = defineProps<{
   capture: ReturnType<typeof useScreenCapture>
   pipVideo: Ref<HTMLVideoElement | undefined>
-  experimentalPipAvailable: boolean
 }>()
-const emit = defineEmits<{ comment: [text: string]; experimental: [] }>()
-const { rows, markdown } = useCaptureDiagnostics(props.capture, props.pipVideo)
+const emit = defineEmits<{ comment: [text: string] }>()
+const keepAlive = useRenderKeepAlive()
+const { rows, markdown } = useCaptureDiagnostics(props.capture, props.pipVideo, keepAlive)
 const copying = ref(false)
 const copied = ref(false)
 const manualCopy = ref('')
@@ -57,18 +58,24 @@ async function copyResult() {
   </fieldset>
   <fieldset>
     <legend>実験機能</legend>
-    <p>Document PiP の小窓から画面収録を開始し、従来方式と比較します。</p>
-    <XpButton icon="pip"
-      :disabled="!experimentalPipAvailable || capture.selecting.value || !!capture.stream.value"
-      @click="emit('experimental')">
-      小窓から画面収録（実験的）
-    </XpButton>
-    <p v-if="!experimentalPipAvailable" role="status">
-      このブラウザは Document PiP に対応していません。下の従来の「画面収録開始」を利用してください。
-    </p>
-    <p v-else-if="capture.stream.value" role="status">
-      実験方式を試すには、現在の画面収録を停止してから小窓を開いてください。
-    </p>
+    <strong>描画維持モード（実験的）</strong>
+    <p>macOSのフルスクリーン環境で、画面共有の映像が停止する問題を軽減できるか検証する機能です。</p>
+    <p>有効にする際は、画面選択ダイアログで現在のだんまくんのタブを選択してください。</p>
+    <p>追加で取得した映像は録画・外部送信されません。</p>
+    <p role="status">状態：{{ keepAlive.statusLabel.value }}</p>
+    <div class="keepalive-actions">
+      <XpButton icon="screen"
+        :disabled="keepAlive.status.value === 'selecting' || keepAlive.status.value === 'active'"
+        @click="keepAlive.start()">
+        描画維持を開始
+      </XpButton>
+      <XpButton icon="stop"
+        :disabled="keepAlive.status.value !== 'selecting' && keepAlive.status.value !== 'active'"
+        @click="keepAlive.stop()">
+        描画維持を停止
+      </XpButton>
+    </div>
+    <p v-if="keepAlive.error.value" role="alert">{{ keepAlive.error.value }}</p>
   </fieldset>
   <details>
     <summary>診断結果</summary>
@@ -88,7 +95,7 @@ async function copyResult() {
 </template>
 
 <style scoped>
-form { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; }
+form, .keepalive-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; }
 input { flex: 1; min-width: 7rem; }
 details { margin-block: 0.6rem; }
 summary { cursor: pointer; }

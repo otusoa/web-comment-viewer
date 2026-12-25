@@ -1,6 +1,30 @@
 import { computed, ref, watch, type Ref } from 'vue'
+import { useEventListener } from '@vueuse/core'
 import { cursorMode, qualities, surfaces } from './useCaptureSettings'
 import type { useScreenCapture } from './useScreenCapture'
+import type { useRenderKeepAlive } from './useRenderKeepAlive'
+
+function formatDuration(totalSeconds: number) {
+  const parts = [
+    Math.floor(totalSeconds / 3600),
+    Math.floor(totalSeconds / 60) % 60,
+    totalSeconds % 60,
+  ]
+  return parts.map(n => String(n).padStart(2, '0')).join(':')
+}
+
+function formatResolutionAndFps(settings: MediaTrackSettings, activeState: string) {
+  if (activeState === '未開始') return '未開始'
+  const { width, height, frameRate } = settings
+  const resolution = width && height ? `${width} × ${height}` : '不明'
+  const fps = frameRate !== undefined ? `${frameRate}fps` : '不明'
+  return `${resolution} / ${fps}`
+}
+
+function readVisibility() {
+  if (typeof document === 'undefined') return '不明'
+  return document.hidden ? `非表示 (${document.visibilityState})` : `表示中 (${document.visibilityState})`
+}
 
 function environment() {
   const ua = navigator.userAgent
@@ -13,6 +37,7 @@ function environment() {
 export function useCaptureDiagnostics(
   { stream, video, applied, lockStatus, endedCount }: ReturnType<typeof useScreenCapture>,
   pipVideo: Ref<HTMLVideoElement | undefined>,
+  keepAlive?: ReturnType<typeof useRenderKeepAlive>,
 ) {
   const platform = environment()
   const seconds = ref(0)
@@ -21,6 +46,10 @@ export function useCaptureDiagnostics(
   const source = ref<MediaTrackSettings>({})
   const mainFrames = ref('未表示')
   const pipFrames = ref('未表示')
+  const parentVisibility = ref(readVisibility())
+  useEventListener(typeof document !== 'undefined' ? document : undefined, 'visibilitychange', () => {
+    parentVisibility.value = readVisibility()
+  })
   let started = 0
   let elapsed = 0
   let previous: MediaStreamTrack | undefined
@@ -107,9 +136,20 @@ export function useCaptureDiagnostics(
   const rows = computed(() => {
     const { displaySurface, width, height, frameRate } = source.value
     const fps = qualities[applied.value.quality].fps
-    const duration = [Math.floor(seconds.value / 3600), Math.floor(seconds.value / 60) % 60, seconds.value % 60]
+    const keepAliveRows = keepAlive
+      ? {
+          描画維持モード: keepAlive.statusLabel.value,
+          '自己キャプチャ開始/終了': `${keepAlive.startCount.value}回 / ${keepAlive.stopCount.value}回`,
+          自己キャプチャ継続時間: formatDuration(keepAlive.durationSeconds.value),
+          '自己キャプチャTrack状態': keepAlive.trackState.value,
+          '自己キャプチャ解像度/FPS': formatResolutionAndFps(keepAlive.trackSettings.value, keepAlive.trackState.value),
+          自己キャプチャ対象: keepAlive.targetKind.value,
+          自己キャプチャエラー: keepAlive.errorType.value,
+        }
+      : {}
     return {
       ...platform,
+      親ウィンドウ可視性: parentVisibility.value,
       共有対象: displaySurface && Object.hasOwn(surfaces, displaySurface) ? surfaces[displaySurface as keyof typeof surfaces] : '不明',
       カーソル収録: cursorMode(source.value),
       解像度: width && height ? width + ' × ' + height : '不明',
@@ -118,10 +158,11 @@ export function useCaptureDiagnostics(
       元タブ映像更新: mainFrames.value,
       小窓映像更新: pipFrames.value,
       'Wake Lock': lockStatus.value,
-      経過時間: duration.map(n => String(n).padStart(2, '0')).join(':'),
+      経過時間: formatDuration(seconds.value),
       映像トラック: state.value,
       ミュート発生回数: mutes.value,
       意図しない終了回数: endedCount.value,
+      ...keepAliveRows,
     }
   })
   const markdown = computed(() => Object.entries(rows.value).map(([key, value]) => '- ' + key + '：' + value).join('\n'))
