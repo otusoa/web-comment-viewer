@@ -9,6 +9,24 @@
   "display": "standalone",
   "theme_color": "#3a6ea5",
   "background_color": "#3a6ea5",
+  "shortcuts": [
+    {
+      "name": "登壇する",
+      "url": "/rooms/1/player"
+    },
+    {
+      "name": "コメント場",
+      "url": "/rooms/1/post"
+    },
+    {
+      "name": "登壇の練習",
+      "url": "/capture-test"
+    },
+    {
+      "name": "管理画面・共同ホスト用",
+      "url": "/admin"
+    }
+  ],
   "related_applications": [
     {
       "platform": "webapp",
