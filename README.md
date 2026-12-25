@@ -248,7 +248,8 @@ docker compose pull
 docker compose up -d
 ```
 
-- イメージのタグは `compose.yaml` の `CP_LT_IMAGE_TAG`（既定値 `1.6.0`）、ホスト側ポートは `CP_LT_PORT`（既定値 `8080`）で変更できます。
+- イメージのタグは `.env` や環境変数 `CP_LT_IMAGE_TAG`（既定値 `latest`）で変更できます。本番環境では `CP_LT_IMAGE_TAG=1.6.0` のようにバージョンを固定することを推奨します。
+- ホスト側ポートは `CP_LT_PORT`（既定値 `8080`）で変更できます。リバースプロキシ背後でローカルホストのみに公開する場合は `CP_LT_PORT=127.0.0.1:8080` のように指定できます。
 - 停止・削除する場合は `docker compose down` を実行します（`-v` を付けない限り SQLite データは保持されます）。
 
 #### Docker 単体で起動する場合（GHCRイメージ）
@@ -368,15 +369,16 @@ Dockerで本番環境を構築する場合は、GHCRの公開イメージ（`ghc
 
 #### アップデート（Docker Compose の場合）
 
-1. `compose.yaml`（または環境変数 `CP_LT_IMAGE_TAG`）のバージョンを更新する
-2. イメージを取得してコンテナを再作成する（SQLiteのVolumeと `.env` の秘密鍵は維持されます）
+`CP_LT_IMAGE_TAG` を固定している場合はバージョンを更新し、`latest` を利用している場合はそのまま最新イメージを取得してコンテナを再作成します（SQLiteのVolumeと `.env` の秘密鍵は維持されます）。
 
 ```sh
 docker compose pull
 docker compose up -d
 ```
 
-3. `/api/health` が `{"status":"ok"}` を返すことを確認する
+> 通常のアップデートでは `docker compose down -v` など Volume の削除を伴う操作を行わないでください。
+
+`/api/health` が `{"status":"ok"}` を返すことを確認してください。
 
 #### バックアップとロールバック
 

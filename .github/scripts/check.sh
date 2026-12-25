@@ -48,10 +48,75 @@ check_runtime() {
   verify_image cp-lt:ci-runtime
 }
 
+check_compose() {
+  docker image inspect cp-lt:ci-runtime >/dev/null 2>&1 || docker build -t cp-lt:ci-runtime .
+  compose_tmpdir=$(mktemp -d)
+  compose_host_tmpdir=$compose_tmpdir
+  if [[ ${OSTYPE:-} == msys* ]]; then
+    compose_host_tmpdir=$(cygpath -w "$compose_tmpdir")
+  fi
+  compose_project="cp-lt-ci-$$"
+  compose_test_tag="ci-compose-$$"
+  compose_cmd=(docker compose --project-directory "$compose_host_tmpdir" -f "$compose_host_tmpdir/compose.yaml" -p "$compose_project")
+
+  cleanup_compose() {
+    "${compose_cmd[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
+    docker rmi "ghcr.io/otusoa/web-comment-viewer:$compose_test_tag" >/dev/null 2>&1 || true
+    rm -rf "$compose_tmpdir"
+  }
+  trap cleanup_compose EXIT
+
+  cp compose.yaml "$compose_tmpdir/compose.yaml"
+  cat > "$compose_tmpdir/.env" <<EOF
+CP_LT_IMAGE_TAG=$compose_test_tag
+CP_LT_PORT=127.0.0.1:18080
+ADMIN_USERNAME=tester
+ADMIN_PASSWORD=$(openssl rand -hex 24)
+BETTER_AUTH_URL=http://127.0.0.1:18080
+BETTER_AUTH_SECRET=$(openssl rand -hex 32)
+VENUE_ENCRYPTION_KEY=$(openssl rand -hex 32)
+DATABASE_URL=file:/data/cp-lt.sqlite
+TURNSTILE_ENABLED=false
+EOF
+
+  docker tag cp-lt:ci-runtime "ghcr.io/otusoa/web-comment-viewer:$compose_test_tag"
+  "${compose_cmd[@]}" config -q
+  "${compose_cmd[@]}" up -d
+
+  wait_healthy() {
+    local cid status
+    cid=$("${compose_cmd[@]}" ps -q cp-lt)
+    for _ in {1..45}; do
+      status=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$cid")
+      if [[ "$status" == "healthy" ]]; then
+        return 0
+      fi
+      [[ $(docker inspect -f '{{.State.Running}}' "$cid") == true ]] || break
+      sleep 1
+    done
+    "${compose_cmd[@]}" logs
+    return 1
+  }
+
+  wait_healthy
+
+  # SQLiteファイルの生成と永続化用マーカーを書き込む
+  "${compose_cmd[@]}" exec -T cp-lt \
+    sh -ec 'test -s /data/cp-lt.sqlite && printf ok > /data/.ci-persist-check'
+
+  # コンテナを削除・再作成してもVolume上のSQLiteとマーカーが残ることを確認する
+  "${compose_cmd[@]}" up -d --force-recreate
+  wait_healthy
+
+  "${compose_cmd[@]}" exec -T cp-lt \
+    sh -ec 'test -s /data/cp-lt.sqlite && grep -qx ok /data/.ci-persist-check'
+}
+
 case "${1:-}" in
   typecheck) check_build typecheck ;;
   test) check_build exec vitest run ;;
   runtime) check_runtime ;;
+  compose) check_compose ;;
   verify-image) verify_image "${2:-}" "${3:-}" ;;
-  *) echo 'check.sh typecheck|test|runtime|verify-image' >&2; exit 2 ;;
+  *) echo 'check.sh typecheck|test|runtime|compose|verify-image' >&2; exit 2 ;;
 esac

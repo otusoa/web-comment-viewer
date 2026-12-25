@@ -49,3 +49,5 @@ jobs:
         run: bash .github/scripts/check.sh test
       - name: Check production container
         run: bash .github/scripts/check.sh runtime
+      - name: Check Docker Compose
+        run: bash .github/scripts/check.sh compose
