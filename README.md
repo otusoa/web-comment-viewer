@@ -384,12 +384,15 @@ docker compose up -d
 
 DBマイグレーションによる後方互換性が保証されない場合もあるため、アップデート前にSQLiteファイルをバックアップすることを推奨します。
 
+CP-LT は SQLite の WAL モードを使用しているため、稼働中のまま `cp-lt.sqlite` のみをコピーすると未反映の変更が欠落する恐れがあります。バックアップはコンテナを停止した状態で取得してください。
+
 ```sh
-# 稼働中のコンテナからバックアップを取得する例（停止中の一貫したコピー推奨）
+docker compose stop cp-lt
 docker compose cp cp-lt:/data/cp-lt.sqlite ./cp-lt.sqlite.bak
+docker compose start cp-lt
 ```
 
-以前のバージョンへ戻す場合は、`compose.yaml`（または `docker run`）で指定するイメージタグを以前のバージョンに戻して再起動し、必要に応じてバックアップしたSQLiteファイルをリストアしてください。
+以前のバージョンへ戻す場合は、コンテナを停止した状態で `compose.yaml`（または `docker run`）のイメージタグを以前のバージョンに戻し、必要に応じてバックアップしたファイルをリストア（`cp-lt.sqlite-wal` / `cp-lt.sqlite-shm` が残っている場合は削除）したうえで再起動してください。
 
 [Dockerによる本番導入手順](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/5pys55wq55kw5akd44g444gu5bco5ywl-DvQbW62lzu)
 

@@ -57,7 +57,7 @@ check_compose() {
   fi
   compose_project="cp-lt-ci-$$"
   compose_test_tag="ci-compose-$$"
-  compose_cmd=(docker compose --project-directory "$compose_host_tmpdir" -f "$compose_host_tmpdir/compose.yaml" -p "$compose_project")
+  compose_cmd=(env "CP_LT_IMAGE_TAG=$compose_test_tag" "CP_LT_PORT=127.0.0.1:18080" docker compose --project-directory "$compose_host_tmpdir" -f "$compose_host_tmpdir/compose.yaml" -p "$compose_project")
 
   cleanup_compose() {
     "${compose_cmd[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
