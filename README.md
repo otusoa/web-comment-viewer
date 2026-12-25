@@ -237,19 +237,42 @@ docker run --rm node:24-bookworm-slim node -p "require('node:crypto').randomByte
 
 生成した値はGitにコミットせず、安全に保管してください。
 
-### 3. Dockerイメージをビルドする
+### 3. コンテナを起動する（Docker Compose / Docker単体）
+
+GitHub Container Registry（GHCR）のビルド済みイメージを利用すると、手元でのビルドなしに起動できます（`linux/amd64`・`linux/arm64` 対応）。
+
+#### Docker Compose で起動する場合
 
 ```sh
-docker build -t cp-lt:local .
+docker compose pull
+docker compose up -d
 ```
 
-### 4. データ保存用のVolumeを作成する
+- イメージのタグは `compose.yaml` の `CP_LT_IMAGE_TAG`（既定値 `1.6.0`）、ホスト側ポートは `CP_LT_PORT`（既定値 `8080`）で変更できます。
+- 停止・削除する場合は `docker compose down` を実行します（`-v` を付けない限り SQLite データは保持されます）。
+
+#### Docker 単体で起動する場合（GHCRイメージ）
 
 ```sh
 docker volume create cp-lt-local-data
+docker pull ghcr.io/otusoa/web-comment-viewer:1.6.0
+docker run -d \
+  --name cp-lt-local \
+  --restart unless-stopped \
+  --env-file .env \
+  -p 127.0.0.1:8080:3000 \
+  -v cp-lt-local-data:/data \
+  ghcr.io/otusoa/web-comment-viewer:1.6.0
 ```
 
-### 5. コンテナを起動する
+#### ローカルでDockerイメージをビルドして起動する場合
+
+ソースコードから直接ビルドしたい場合は、以下を実行します。
+
+```sh
+docker build -t cp-lt:local .
+docker volume create cp-lt-local-data
+```
 
 ```sh
 docker run -d \
@@ -280,7 +303,7 @@ docker run -d --name cp-lt-local --env-file .env -p 127.0.0.1:8080:3000 -v cp-lt
 {"status":"ok"}
 ```
 
-### 6. 動作を確認する
+### 4. 動作を確認する
 
 1. `http://localhost:8080/admin`を開く
 2. 管理者アカウントでログインする
@@ -336,13 +359,47 @@ CP-LTはDockerやRailwayなどの環境で運用できます。
 
 ### Dockerによる運用
 
-Dockerで本番環境を構築する場合は、永続Volumeを用意し、HTTPSリバースプロキシの背後で運用することを推奨します。
+Dockerで本番環境を構築する場合は、GHCRの公開イメージ（`ghcr.io/otusoa/web-comment-viewer:<バージョン>`）を利用し、永続Volumeを用意してHTTPSリバースプロキシの背後で運用することを推奨します。
 
-リバースプロキシにはCaddyやNginxなどを使用できます。
+- 本番環境では `latest` ではなく `1.6.0` のように**バージョンを固定**してください。
+- 公開イメージはPublicのため、Pull時に認証情報は不要です。
+- SQLiteのデータはコンテナ内の `/data` に保存されるため、名前付きVolumeを割り当てて永続化してください。
+- リバースプロキシ（CaddyやNginxなど）はWeb画面、API、WebSocketを同じ公開オリジンで提供し、`/ws` へのWebSocketアップグレードを適切に処理する必要があります。
 
-リバースプロキシはWeb画面、API、WebSocketを同じ公開オリジンで提供し、WebSocketのアップグレードを適切に処理する必要があります。
+#### アップデート（Docker Compose の場合）
+
+1. `compose.yaml`（または環境変数 `CP_LT_IMAGE_TAG`）のバージョンを更新する
+2. イメージを取得してコンテナを再作成する（SQLiteのVolumeと `.env` の秘密鍵は維持されます）
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+3. `/api/health` が `{"status":"ok"}` を返すことを確認する
+
+#### バックアップとロールバック
+
+DBマイグレーションによる後方互換性が保証されない場合もあるため、アップデート前にSQLiteファイルをバックアップすることを推奨します。
+
+```sh
+# 稼働中のコンテナからバックアップを取得する例（停止中の一貫したコピー推奨）
+docker compose cp cp-lt:/data/cp-lt.sqlite ./cp-lt.sqlite.bak
+```
+
+以前のバージョンへ戻す場合は、`compose.yaml`（または `docker run`）で指定するイメージタグを以前のバージョンに戻して再起動し、必要に応じてバックアップしたSQLiteファイルをリストアしてください。
 
 [Dockerによる本番導入手順](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/5pys55wq55kw5akd44g444gu5bco5ywl-DvQbW62lzu)
+
+### Komodoによる運用
+
+Komodoなどのコンテナ管理基盤では、Docker Composeを使わずにGHCRのPublicイメージを直接デプロイできます。
+
+- **イメージ**: `ghcr.io/otusoa/web-comment-viewer:<バージョン>`（認証不要、バージョン固定推奨）
+- **永続化**: `/data` へ名前付きVolumeまたはホストディレクトリをマウント
+- **環境変数**: `.env.example` を参考に、Komodo側で `BETTER_AUTH_URL`・`BETTER_AUTH_SECRET`・`VENUE_ENCRYPTION_KEY`・`ADMIN_USERNAME`・`ADMIN_PASSWORD` 等を管理
+- **稼働確認**: `/api/health` へのHTTPヘルスチェックを設定
+- **リバースプロキシ**: WebSocketのUpgradeヘッダーを転送するよう設定
 
 ### Railwayによる運用
 
@@ -500,6 +557,7 @@ web-comment-viewer/
 │   └── shared/          # 共通型など
 ├── tests/               # テスト
 ├── Dockerfile
+├── compose.yaml
 ├── .env.example
 ├── package.json
 └── pnpm-workspace.yaml
