@@ -6,11 +6,17 @@ on:
     branches: [main]
   merge_group:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag_name:
+        description: Release tag name (e.g. v1.6.0)
+        required: false
+        type: string
 permissions:
   contents: read
 
 concurrency:
-  group: quality-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  group: quality-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -21,6 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: ${{ inputs.tag_name && format('refs/tags/{0}', inputs.tag_name) || github.sha }}
           persist-credentials: false
       - name: Check workflows and CI scripts
         run: |
@@ -37,6 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: ${{ inputs.tag_name && format('refs/tags/{0}', inputs.tag_name) || github.sha }}
           persist-credentials: false
       - name: Build with frozen lockfile
         id: build
@@ -48,3 +56,5 @@ jobs:
         run: bash .github/scripts/check.sh test
       - name: Check production container
         run: bash .github/scripts/check.sh runtime
+      - name: Check Docker Compose
+        run: bash .github/scripts/check.sh compose
