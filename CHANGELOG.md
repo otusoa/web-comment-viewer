@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.6.2](https://github.com/otusoa/web-comment-viewer/compare/v1.6.1...v1.6.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* **ui, lan:** サイトヘッダーとユーザーロール管理機能を追加し、UIを改善。 ([2d38d11](https://github.com/otusoa/web-comment-viewer/commit/2d38d11b6af59fd6d4c75da75c6a2a46827d05a2))
+* **ui:** macOS向けの画面共有に関する注意事項を追加し、UIを改善 ([a3cddea](https://github.com/otusoa/web-comment-viewer/commit/a3cddea020fc5558f2920cd4299df7cc6ca98b76))
+
 ## [1.6.1](https://github.com/otusoa/web-comment-viewer/compare/v1.6.0...v1.6.1) (2026-12-25)
 
 
