@@ -3,7 +3,7 @@ import { getClientIp } from '../../../utils/comment-rate-limit'
 import { recheckAdmins } from '../../../utils/socket-channels'
 import { verifyTurnstile } from '../../../utils/turnstile'
 import { runLogin } from '../../../utils/operator-login'
-import { getCoHost } from '../../../utils/require-admin'
+import { getOperatorSession } from '../../../utils/require-admin'
 
 const allowed = new Set([
   'POST /api/auth/sign-in/username',
@@ -26,7 +26,7 @@ export default defineHandler(async (event) => {
   // 共有シークレットで検証したIPだけを認証に渡す。
   request.headers.set('cf-connecting-ip', getClientIp(event))
   if (url.pathname === '/api/auth/sign-in/username') {
-    if (getCoHost(event)) throw new HTTPError({ status: 409 })
+    if (await getOperatorSession(event)) throw new HTTPError({ status: 409 })
     return runLogin(event, async () => {
       await verifyTurnstile(event, 'admin_login')
       request.headers.delete('x-turnstile-token')

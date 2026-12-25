@@ -11,10 +11,11 @@ export function useAdminStats(initial: AdminStats, expired: () => void) {
   let retry: number | undefined
 
   function receive(data: AdminStats) {
+    if (data.identity && data.identity.id !== initial.identity?.id) return expired()
     if (data.role !== initial.role) return expired()
     if (data.venue.revision < stats.value.venue.revision) return
     if (data.observedAt < stats.value.observedAt) return
-    stats.value = data
+    stats.value = { ...data, identity: data.identity ?? stats.value.identity }
   }
 
   async function request<T>(path: string, body?: object): Promise<T> {
@@ -26,6 +27,8 @@ export function useAdminStats(initial: AdminStats, expired: () => void) {
       cache: 'no-store',
     })
     if (response.status === 401) expired()
+    if (response.status === 422) throw new Error('現在のパスワードを確認してください。')
+    if (response.status === 400) throw new Error('入力内容を確認してください。')
     if (response.status === 409) throw new Error('状態が変わりました。「状態」タブで更新してください。')
     if (!response.ok) throw new Error('管理操作に失敗しました。もう一度お試しください。')
     return response.json()
@@ -52,7 +55,10 @@ export function useAdminStats(initial: AdminStats, expired: () => void) {
   function connect() {
     const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
     socket = new WebSocket(`${protocol}//${location.host}/ws/admin`)
-    socket.onopen = () => { connection.value = '接続済み' }
+    socket.onopen = () => {
+      connection.value = '接続済み'
+      void refresh().catch(() => {})
+    }
     socket.onmessage = event => {
       const message: SocketMessage = JSON.parse(event.data)
       if (message.type === 'admin.stats') receive(message.stats)

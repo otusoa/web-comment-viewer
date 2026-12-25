@@ -56,6 +56,7 @@ export function createAuth(db: ReturnType<typeof openDatabase>) {
 
 declare module 'h3' {
   interface H3EventContext {
+    db: ReturnType<typeof openDatabase>
     trustedOrigins: ReadonlySet<string>
     auth: Promise<ReturnType<typeof createAuth> | null>
   }

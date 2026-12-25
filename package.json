@@ -15,7 +15,7 @@
     "shared:typecheck": "pnpm --filter shared run typecheck",
     "db:auth:generate": "pnpm --filter server exec auth generate --config ./db/auth.config.ts --output ./db/auth-schema.ts --yes",
     "db:generate": "pnpm --filter server exec drizzle-kit generate",
-    "db:migrate": "pnpm --filter server exec drizzle-kit migrate",
+    "db:migrate": "pnpm --filter server exec node db/migrate-cli.mts",
     "db:studio": "pnpm --filter server exec drizzle-kit studio",
     "test": "pnpm build && vitest run",
     "danbench": "node tools/danbench/index.mts"

@@ -1,5 +1,5 @@
 import { defineMiddleware } from 'h3'
-import { requireAdmin, requireOperator } from '../utils/require-admin'
+import { requireAccount, requireAdmin, requireOperator } from '../utils/require-admin'
 
 const shared = new Set([
   'GET /api/admin/stats',
@@ -13,6 +13,7 @@ export default defineMiddleware(async (event) => {
   const path = event.url.pathname
   if (path === '/api/admin' || path.startsWith('/api/admin/')) {
     if (shared.has(`${event.req.method} ${path}`)) await requireOperator(event)
+    else if (['/api/admin/cohost', '/api/admin/account', '/api/admin/pin/regenerate'].includes(path)) await requireAccount(event)
     else await requireAdmin(event)
   }
 })

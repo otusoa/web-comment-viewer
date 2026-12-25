@@ -9,6 +9,7 @@ interface Slot {
   token: string
   joinedAt: number
   expiresAt: number
+  refresh?: () => number | undefined
   peer?: Peer
   deadline?: number
   timer?: ReturnType<typeof setTimeout>
@@ -36,12 +37,20 @@ export function presenterStatus(now: number): PresenterStatus {
   return { state: 'connected', joinedAt, elapsedSeconds }
 }
 
+export function recheckReservation() {
+  if (!slot?.refresh) return
+  const expiry = slot.refresh()
+  if (!expiry) return releaseSlot()
+  slot.expiresAt = expiry
+}
+
 function currentSlot() {
-  if (slot && Date.now() >= (slot.deadline ?? slot.expiresAt)) releaseSlot()
+  if (slot && Date.now() >= slot.expiresAt) recheckReservation()
+  if (slot && Date.now() >= Math.min(slot.deadline ?? Infinity, slot.expiresAt)) releaseSlot()
   return slot
 }
 
-export function claimSlot(peer: Peer, sessionId: string, expiresAt: number, token?: string) {
+export function claimSlot(peer: Peer, sessionId: string, expiresAt: number, token?: string, refresh?: () => number | undefined) {
   const current = currentSlot()
   if (token) {
     if (!current || token !== current.token || current.sessionId !== sessionId) {
@@ -60,6 +69,8 @@ export function claimSlot(peer: Peer, sessionId: string, expiresAt: number, toke
     clearTimeout(current.timer)
     current.deadline = undefined
     current.peer = peer
+    current.refresh = refresh
+    current.expiresAt = expiresAt
     return current.token
   }
   if (current) {
@@ -67,7 +78,7 @@ export function claimSlot(peer: Peer, sessionId: string, expiresAt: number, toke
     return
   }
   slot = {
-    peer, sessionId, expiresAt, joinedAt: Date.now(),
+    peer, sessionId, expiresAt, refresh, joinedAt: Date.now(),
     token: randomBytes(32).toString('base64url'),
   }
   return slot.token
@@ -76,7 +87,9 @@ export function claimSlot(peer: Peer, sessionId: string, expiresAt: number, toke
 export function presenterDisconnected(peer: Peer, normal: boolean) {
   const current = slot
   if (!current || current.peer !== peer) return
-  if (normal || current.expiresAt <= Date.now()) return releaseSlot()
+  if (normal) return releaseSlot()
+  recheckReservation()
+  if (!slot || current.expiresAt <= Date.now()) return releaseSlot()
   current.peer = undefined
   current.deadline = Math.min(Date.now() + graceMs, current.expiresAt)
   current.timer = setTimeout(() => {

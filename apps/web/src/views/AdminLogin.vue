@@ -11,6 +11,7 @@ useHead({
   title: 'ログイン - 発表場の管理',
 })
 
+defineProps<{ expired?: boolean }>()
 const router = useRouter()
 const username = ref('')
 const password = ref('')
@@ -73,7 +74,7 @@ async function login() {
     } else if (response.status === 429) {
       error.value = 'ログイン試行回数の上限に達しました。5分ほど待ってからお試しください。'
     } else if ([400, 401, 422].includes(response.status)) {
-      error.value = coHost.value ? '共同ホスト用PINが違うか、有効期限が切れています。' : 'ユーザーIDまたはパスワードが違います。'
+      error.value = coHost.value ? '共同ホスト用PINが違うか、有効期限が切れています。' : 'ユーザー名またはパスワードが違います。'
     } else {
       error.value = 'ログインできませんでした。管理者の認証設定を確認してください。'
     }
@@ -87,19 +88,20 @@ async function login() {
 </script>
 
 <template>
-  <XpWindow title="運営者ログイン" class="login" :closable="!busy" @close="router.replace('/')">
+  <XpWindow title="管理画面ログイン" class="login" :closable="!busy" @close="router.replace('/')">
     <form @submit.prevent="login" :aria-busy="busy">
+      <p v-if="expired" role="alert">ログインセッションが終了しました<br />引き続き管理画面を利用するには、再度ログインしてください。</p>
       <div class="banner">
         <span class="withicons-suite--user-key"></span>
         <div><strong>発表場の管理</strong><br />ログイン方法を選んでください。</div>
       </div>
       <div class="row">
-        <XpButton :aria-pressed="!coHost" :disabled="busy || !coHost" @click="coHost = false">管理者</XpButton>
+        <XpButton :aria-pressed="!coHost" :disabled="busy || !coHost" @click="coHost = false">管理者・運営者</XpButton>
         <XpButton :aria-pressed="coHost" :disabled="busy || coHost" @click="coHost = true">共同ホスト</XpButton>
       </div>
       <XpTextBox v-if="coHost" v-model="pin" label="共同ホスト用PIN（半角英数字12文字）" type="password"
         autocomplete="one-time-code" maxlength="12" required :disabled="busy" />
-      <XpTextBox v-else v-model="username" label="ユーザーID" name="username" autocomplete="username" autocapitalize="none"
+      <XpTextBox v-else v-model="username" label="ユーザー名" name="username" autocomplete="username" autocapitalize="none"
         :spellcheck="false" required :disabled="busy" />
       <XpTextBox v-if="!coHost" v-model="password" label="パスワード" type="password" name="password" autocomplete="current-password"
         required :disabled="busy" />

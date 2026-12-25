@@ -49,7 +49,7 @@ export type PresenterStatus =
   | { state: 'connected'; joinedAt: string; elapsedSeconds: number }
   | { state: 'reconnecting'; joinedAt: string; elapsedSeconds: number; reconnectUntil: string }
 
-export type OperatorRole = 'admin' | 'cohost'
+export type OperatorRole = 'admin' | 'operator' | 'cohost'
 
 export interface CoHostPin {
   revision: number
@@ -58,12 +58,13 @@ export interface CoHostPin {
 }
 
 export interface AdminStats {
-  // 管理者のみ。未発行・失効時はnull、開催限定はuntilClose、時間指定はISO日時。
+  identity?: { id: string; name: string; username: string }
+  // 管理者・運営者のみ。未発行・失効時はnull、開催限定はuntilClose、時間指定はISO日時。
   coHostExpiresAt?: string | null
   role: OperatorRole
   observedAt: string
   venue: AdminVenue
-  connections: { public: number; participant: number; presenter: number; admin: number; cohost: number; total: number }
+  connections: { public: number; participant: number; presenter: number; admin: number; operator: number; cohost: number; total: number }
   presenter: PresenterStatus
   commentCount: number
 }

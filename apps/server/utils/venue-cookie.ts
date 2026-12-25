@@ -13,8 +13,10 @@ function attributes() {
   }
 }
 
-export function issueVenueCookie(event: H3Event) {
-  const token = event.context.venue.sessions.issue()
+export function issueVenueCookie(event: H3Event, method: import('shared').OperatorRole | 'disabled' | 'pin' = 'pin') {
+  const independent = method === 'disabled' || method === 'pin'
+  const token = event.context.venue.sessions.issue(method, independent ? undefined : event.context.sourceId,
+    independent ? undefined : event.context.identity?.id)
   setCookie(event, cookieName, token, { ...attributes(), maxAge: entryLifetimeSeconds })
 }
 

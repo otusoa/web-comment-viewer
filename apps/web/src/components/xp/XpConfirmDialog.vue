@@ -23,6 +23,7 @@ withDefaults(defineProps<{
   title: string
   confirmLabel?: string
   cancelLabel?: string
+  confirmDisabled?: boolean
 }>(), {
   confirmLabel: 'OK',
   cancelLabel: 'キャンセル',
@@ -36,7 +37,7 @@ defineEmits<{ confirm: []; cancel: [] }>()
     <slot />
     <template #actions>
       <div class="window-actions">
-        <XpButton @click="$emit('confirm')">{{ confirmLabel }}</XpButton>
+        <XpButton :disabled="confirmDisabled" @click="$emit('confirm')">{{ confirmLabel }}</XpButton>
         <XpButton autofocus @click="$emit('cancel')">{{ cancelLabel }}</XpButton>
       </div>
     </template>

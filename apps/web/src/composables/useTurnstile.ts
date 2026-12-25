@@ -4,7 +4,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 const scriptUrl = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
 const script = useScriptTag(scriptUrl, undefined, { manual: true })
 
-export function useTurnstile(action: 'admin_login' | 'cohost_login' | 'room_entry' | 'capture_test', update: (token: string | null) => void) {
+export function useTurnstile(action: 'admin_login' | 'cohost_login' | 'room_entry' | 'capture_test' | 'operator_register' | 'operator_reset', update: (token: string | null) => void) {
   const element = ref<HTMLElement>()
   const message = ref('')
   const failed = ref(false)

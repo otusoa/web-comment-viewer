@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { check, index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 
+import { user } from './auth-schema'
 export * from './auth-schema'
 
 const date = () => integer({ mode: 'timestamp_ms' })
@@ -29,7 +30,25 @@ export const venue = sqliteTable('venue', {
     OR (${t.isOpen} = 1 AND ${t.encryptedPin} IS NOT NULL AND ${t.openedAt} IS NOT NULL)`),
 ])
 
+const linkFields = () => ({
+  id: text().primaryKey(),
+  tokenHash: text().notNull().unique(),
+  createdAt: date().notNull(),
+  expiresAt: date().notNull(),
+  usedAt: date(),
+  revokedAt: date(),
+})
+
+export const operatorInvitation = sqliteTable('operatorInvitation', linkFields())
+export const passwordResetToken = sqliteTable('passwordResetToken', {
+  ...linkFields(),
+  userId: text().notNull().references(() => user.id, { onDelete: 'cascade' }),
+})
+
 export const venueSession = sqliteTable('venueSession', {
+  method: text({ enum: ['pin', 'disabled', 'admin', 'operator', 'cohost'] }).notNull().default('pin'),
+  sourceId: text(),
+  sourceUser: text(),
   id: text().primaryKey(),
   venueId: text().notNull().references(() => venue.id, { onDelete: 'cascade' }),
   tokenHash: text().notNull().unique(),
