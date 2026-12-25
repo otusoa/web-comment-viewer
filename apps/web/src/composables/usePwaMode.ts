@@ -25,6 +25,7 @@ function detectPwaMode() {
 export function usePwaMode() {
   const isPwa = ref(detectPwaMode())
   const hasInstalledPwa = ref(isPwa.value)
+  const installationCompleted = ref(false)
   const installCheckError = ref('')
   let displayMode: MediaQueryList | undefined
 
@@ -46,6 +47,7 @@ export function usePwaMode() {
 
   function markInstalled() {
     hasInstalledPwa.value = true
+    installationCompleted.value = true
   }
 
   onMounted(() => {
@@ -64,6 +66,7 @@ export function usePwaMode() {
   return {
     isPwa: computed(() => isPwa.value),
     hasInstalledPwa: computed(() => hasInstalledPwa.value),
+    installationCompleted: computed(() => installationCompleted.value),
     installCheckError: computed(() => installCheckError.value),
   }
 }

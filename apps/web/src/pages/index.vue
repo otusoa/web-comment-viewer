@@ -14,9 +14,10 @@ const router = useRouter()
 const showEntryConfirm = ref(false)
 const showMacPwaNotice = ref(false)
 const showInstallGuide = ref(false)
+const showInstallationComplete = ref(false)
 const installPrompt = ref<InstallPromptEvent>()
 const installError = ref('')
-const { isPwa } = usePwaMode()
+const { isPwa, installationCompleted } = usePwaMode()
 const { status, reconnecting } = useVenueStatus()
 const isOpen = computed(() => status.value?.isOpen === true)
 const isMacOS = /Macintosh|Mac OS X/.test(navigator.userAgent)
@@ -40,10 +41,6 @@ function captureInstallPrompt(event: Event) {
   installPrompt.value = event as InstallPromptEvent
 }
 
-function clearInstallPrompt() {
-  installPrompt.value = undefined
-}
-
 async function installApp() {
   const prompt = installPrompt.value
   if (!prompt) return
@@ -59,11 +56,17 @@ async function installApp() {
 
 onMounted(() => {
   window.addEventListener('beforeinstallprompt', captureInstallPrompt)
-  window.addEventListener('appinstalled', clearInstallPrompt)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('beforeinstallprompt', captureInstallPrompt)
-  window.removeEventListener('appinstalled', clearInstallPrompt)
+})
+
+watch(installationCompleted, completed => {
+  if (!completed) return
+  installPrompt.value = undefined
+  showMacPwaNotice.value = false
+  showInstallGuide.value = false
+  showInstallationComplete.value = true
 })
 
 watch(isOpen, open => {
@@ -137,11 +140,21 @@ function continueInBrowser() {
         <li><strong>Microsoft Edge:</strong> メニューの「アプリ」から「このサイトをアプリとしてインストール」を選びます。</li>
         <li><strong>Firefox:</strong> macOS版には標準のPWAインストール機能がありません。Safari、Chrome、またはEdgeをお試しください。</li>
       </ul>
-      <p>インストールは任意です。ブラウザーのままでも続けて利用できます。</p>
+      <p>インストール後は、ブラウザー内のページではなく、Dockなどに追加された「LTだんまくん」のアプリを起動して登壇してください。</p>
+      <p>インストールは任意です。通常のブラウザーからも登壇できます。</p>
       <XpButton v-if="installPrompt" @click="installApp">アプリをインストール</XpButton>
       <p v-if="installError" role="alert">{{ installError }}</p>
       <template #actions>
         <XpButton autofocus @click="showInstallGuide = false">閉じる</XpButton>
+      </template>
+    </XpDialog>
+    <XpDialog v-if="showInstallationComplete" title="アプリをインストールしました"
+      @close="showInstallationComplete = false">
+      <p>インストールが完了しました。登壇するには、このブラウザーのページではなく、Dockなどに追加された「LTだんまくん」のアプリを起動してください。</p>
+      <p>アプリを起動した後、その画面から登壇者として入室してください。このブラウザーから自動で登壇者画面へ移動することはありません。</p>
+      <p>通常のブラウザーからの登壇も引き続き利用できます。</p>
+      <template #actions>
+        <XpButton autofocus @click="showInstallationComplete = false">閉じる</XpButton>
       </template>
     </XpDialog>
   </main>
