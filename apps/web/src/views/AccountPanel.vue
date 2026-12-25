@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import SessionList from './SessionList.vue'
 import type { AdminStats } from 'shared'
 import type { useAdminStats } from '../composables/useAdminStats'
 import XpButton from '../components/xp/XpButton.vue'
@@ -20,8 +21,9 @@ const current = ref('')
 const password = ref('')
 const confirm = ref('')
 const message = ref('')
+const sessions = ref<InstanceType<typeof SessionList>>()
 
-function save(action: 'name' | 'password' | 'others') {
+function save(action: 'name' | 'password') {
   message.value = ''
   if (action === 'password' && (password.value !== confirm.value || !password.value.trim())) {
     message.value = '新しいパスワードと確認入力を確認してください。'
@@ -29,12 +31,13 @@ function save(action: 'name' | 'password' | 'others') {
   }
   void props.run(async () => {
     const body = action === 'password' ? { current: current.value, password: password.value, confirm: confirm.value }
-      : action === 'name' ? { name: name.value } : {}
+      : { name: name.value }
     await props.request('account', { action, ...body })
     current.value = password.value = confirm.value = ''
     if (action === 'name') await props.refresh()
+    if (action === 'password') await sessions.value?.refresh()
     message.value = action === 'name' ? '表示名を変更しました。'
-      : action === 'password' ? 'パスワードを変更し、他の端末からログアウトしました。' : '他の端末からログアウトしました。'
+      : 'パスワードを変更し、他の端末からログアウトしました。'
   })
 }
 </script>
@@ -60,7 +63,9 @@ function save(action: 'name' | 'password' | 'others') {
       </form>
     </XpGroupBox>
   </template>
-  <XpButton :disabled="locked" @click="save('others')">他の端末からログアウト</XpButton>
+  <XpGroupBox legend="ログインセッション">
+    <SessionList ref="sessions" :request :run :locked :username="identity.username" />
+  </XpGroupBox>
   <p role="status">{{ message }}</p>
 </template>
 

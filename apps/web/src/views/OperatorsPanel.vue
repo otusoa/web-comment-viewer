@@ -4,6 +4,7 @@ import type { useAdminStats } from '../composables/useAdminStats'
 import XpButton from '../components/xp/XpButton.vue'
 import XpConfirmDialog from '../components/xp/XpConfirmDialog.vue'
 import XpDialog from '../components/xp/XpDialog.vue'
+import SessionList from './SessionList.vue'
 import XpTextBox from '../components/xp/XpTextBox.vue'
 import XpGroupBox from '../components/xp/XpGroupBox.vue'
 import { copyText } from '../copyText'
@@ -34,7 +35,7 @@ function search(index: number) {
 const confirmations = {
   ban: ['アカウントの停止', '停止する', 'すべての端末からログアウトし、再設定URLも失効します。停止を解除するまでログインできません。'],
   restore: ['アカウントの停止解除', '解除する', '再びログインできるようになります。失効した再設定URLは復活しません。'],
-  sessions: ['全セッションの失効', 'ログアウトさせる', 'この運営者をすべての端末からログアウトさせます。アカウントは引き続き使用できます。'],
+
   reset: ['パスワード再設定URLの発行', '発行する', '1時間有効なURLを発行します。以前の再設定URLは使えなくなります。'],
   delete: ['アカウントの完全削除', '完全に削除する', 'この操作は取り消せません。再登録には新しい招待が必要です。'],
   cancel: ['再設定URLの失効', '失効させる', 'この運営者の再設定URLが使えなくなります。現在のパスワードは変更されません。'],
@@ -44,6 +45,7 @@ const confirmations = {
 type Action = keyof typeof confirmations
 const pending = ref<{ action: Action; id?: string; target?: string; username?: string }>()
 const typedName = ref('')
+const sessionOwner = ref<Person>()
 const canConfirm = computed(() => !props.locked && !!pending.value &&
   (pending.value.action !== 'delete' || typedName.value === pending.value.username))
 
@@ -73,6 +75,10 @@ onMounted(() => search(0))
 </script>
 
 <template>
+  <XpDialog v-if="sessionOwner" :title="'セッション管理 ― ' + sessionOwner.username" confirm-label="閉じる"
+    @close="sessionOwner = undefined">
+    <SessionList :request :run :locked :username="sessionOwner.username" :user-id="sessionOwner.id" />
+  </XpDialog>
   <XpConfirmDialog v-if="pending" :title="confirmations[pending.action][0]"
     :confirm-label="confirmations[pending.action][1]" :confirm-disabled="!canConfirm"
     @confirm="confirmChange" @cancel="pending = undefined">
@@ -117,7 +123,7 @@ onMounted(() => search(0))
       <div>登録　{{ date(person.createdAt) }}</div>
       <XpButton :disabled="locked" @click="change(person.banned ? 'restore' : 'ban', person.id, person)">{{ person.banned ? '停止解除' : '停止' }}</XpButton>
       <XpButton :disabled="locked || person.banned" @click="change('reset', person.id, person)">再設定URL発行</XpButton>
-      <XpButton :disabled="locked" @click="change('sessions', person.id, person)">全セッション失効</XpButton>
+      <XpButton :disabled="locked" @click="sessionOwner = person">セッション管理</XpButton>
       <XpButton :disabled="locked" @click="change('delete', person.id, person)">完全削除</XpButton>
     </article>
     <div v-if="page || data?.more">

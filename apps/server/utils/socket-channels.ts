@@ -96,11 +96,11 @@ export function recheckAdmins() {
       .map(([peer, c]) => checkExpiry(channel, peer, c))))
 }
 
-export function disconnectSessions(userId: string, keep?: string) {
+export function disconnectSessions(userId: string, keep?: string, only?: string) {
   recheckReservation()
   for (const channel of ['admin', 'operator', 'participant', 'presenter'] as const) {
     for (const [peer, c] of channels[channel]) {
-      if (c.userId === userId && c.sessionId !== keep) expire(channel, peer)
+      if (c.userId === userId && (only === undefined ? c.sessionId !== keep : c.sessionId === only)) expire(channel, peer)
     }
   }
 }

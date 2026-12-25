@@ -375,6 +375,19 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   assert.equal(opStats.role, 'operator')
   assert.equal(opStats.identity?.name, '運営担当')
   const id = opStats.identity!.id
+  const sessions = '/api/admin/sessions'
+  type SessionItem = { id: string; current: boolean }
+  const ownSessions = await (await request(sessions, op, { action: 'list' })).json() as SessionItem[]
+  assert.equal(ownSessions.length, 2)
+  assert.equal(ownSessions[0].current, true)
+  assert.ok(ownSessions.every((row: object) => !('token' in row) && !('userAgent' in row)))
+  await request(sessions, op, { action: 'revoke', id: ownSessions[0].id }, 403)
+  await request(sessions, op, { action: 'list', userId: id }, 403)
+  await request(sessions, host, { action: 'list' }, 403)
+  await request(sessions, admin, { action: 'revoke', id: ownSessions[1].id }, 404)
+  const managed = await (await request(sessions, admin, { action: 'list', userId: id })).json() as SessionItem[]
+  assert.equal(managed.length, 2)
+  assert.ok(managed.every((row: { current: boolean }) => !row.current))
   const listing = await (await request(operators, admin, { action: 'list', query: 'EXAM', state: 'active' })).text()
   assert.equal(JSON.parse(listing).users.length, 1)
   assert.ok(!listing.includes('tokenHash') && !listing.includes('@cp-lt.invalid'))
@@ -409,8 +422,14 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   await request(link, '', { token: fresh, kind: 'reset', check: false, password, confirm: password })
   await request(stats, restored, undefined, 401)
   const finalSession = await operatorLogin(password)
-  await request(operators, admin, { action: 'sessions', id })
+  const finalRows = await (await request(sessions, admin, { action: 'list', userId: id })).json() as SessionItem[]
+  const finalSocket = connect(finalSession)
+  await waitFor(finalSocket, 'message')
+  const finalClosed = waitFor(finalSocket, 'close')
+  await request(sessions, admin, { action: 'revoke', userId: id, id: finalRows[0].id })
+  assert.equal((await finalClosed).code, 4003)
   await request(stats, finalSession, undefined, 401)
+  await request(stats, admin)
   await request(operators, admin, { action: 'delete', id, username: 'other' }, 400)
   await request(operators, admin, { action: 'delete', id, username: 'Example' })
   const firstHostSocket = connect(host)
