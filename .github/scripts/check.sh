@@ -49,7 +49,7 @@ check_runtime() {
 }
 
 check_compose() {
-  docker image inspect cp-lt:ci-runtime >/dev/null 2>&1 || docker build -t cp-lt:ci-runtime .
+  docker build -t cp-lt:ci-runtime .
   compose_tmpdir=$(mktemp -d)
   compose_host_tmpdir=$compose_tmpdir
   if [[ ${OSTYPE:-} == msys* ]]; then
@@ -100,16 +100,27 @@ EOF
 
   wait_healthy
 
-  # SQLiteファイルの生成と永続化用マーカーを書き込む
-  "${compose_cmd[@]}" exec -T cp-lt \
-    sh -ec 'test -s /data/cp-lt.sqlite && printf ok > /data/.ci-persist-check'
+  # SQLiteファイルの生成とテスト用レコードを書き込む
+  "${compose_cmd[@]}" exec -T cp-lt node --input-type=module -e '
+    import { DatabaseSync } from "node:sqlite";
+    const db = new DatabaseSync("/data/cp-lt.sqlite");
+    db.exec("CREATE TABLE IF NOT EXISTS _ci_persist_test (id INTEGER PRIMARY KEY, val TEXT)");
+    db.prepare("INSERT OR REPLACE INTO _ci_persist_test (id, val) VALUES (1, ?)").run("persisted-ok");
+    db.close();
+  '
 
-  # コンテナを削除・再作成してもVolume上のSQLiteとマーカーが残ることを確認する
+  # コンテナを削除・再作成してもVolume上のSQLiteレコードが残ることを確認する
   "${compose_cmd[@]}" up -d --force-recreate
   wait_healthy
 
-  "${compose_cmd[@]}" exec -T cp-lt \
-    sh -ec 'test -s /data/cp-lt.sqlite && grep -qx ok /data/.ci-persist-check'
+  "${compose_cmd[@]}" exec -T cp-lt node --input-type=module -e '
+    import { DatabaseSync } from "node:sqlite";
+    const db = new DatabaseSync("/data/cp-lt.sqlite");
+    const row = db.prepare("SELECT val FROM _ci_persist_test WHERE id = 1").get();
+    db.exec("DROP TABLE IF EXISTS _ci_persist_test");
+    db.close();
+    if (row?.val !== "persisted-ok") process.exit(1);
+  '
 }
 
 case "${1:-}" in

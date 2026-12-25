@@ -6,6 +6,8 @@ services:
       - "${CP_LT_PORT:-8080}:3000"
     env_file:
       - .env
+    environment:
+      DATABASE_URL: file:/data/cp-lt.sqlite
     volumes:
       - cp-lt-data:/data
     healthcheck:

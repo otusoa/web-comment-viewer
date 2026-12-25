@@ -5,6 +5,16 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      tag_name:
+        description: Existing release tag to republish (e.g. v1.7.0). Leave empty for SHA-only build.
+        required: false
+        type: string
+      update_latest:
+        description: Update the latest tag when republishing a release tag
+        required: false
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       tag_name:
@@ -49,6 +59,10 @@ jobs:
           GITHUB_REF_NAME: ${{ github.ref_name }}
         run: |
           tag="$INPUT_TAG"
+          if [[ -n "$tag" && "$tag" != v* ]]; then
+            echo "tag_name must start with v (e.g. v1.7.0)" >&2
+            exit 1
+          fi
           if [[ -z "$tag" && "$GITHUB_REF" == refs/tags/v* ]]; then
             tag="$GITHUB_REF_NAME"
           fi
@@ -99,6 +113,8 @@ jobs:
         with:
           context: git
           images: ghcr.io/otusoa/web-comment-viewer
+          flavor: |
+            latest=${{ (github.event_name != 'workflow_dispatch' || inputs.update_latest) && 'auto' || 'false' }}
           tags: |
             type=semver,pattern={{version}},value=${{ steps.tag.outputs.value }},enable=${{ steps.tag.outputs.value != '' }}
             type=semver,pattern={{major}}.{{minor}},value=${{ steps.tag.outputs.value }},enable=${{ steps.tag.outputs.value != '' }}
