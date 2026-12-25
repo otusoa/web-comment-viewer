@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.7.0](https://github.com/otusoa/web-comment-viewer/compare/v1.6.2...v1.7.0) (2026-12-25)
+
+
+### Features
+
+* **pwa:** PWA機能の改善とインストール手順の追加 ([e388832](https://github.com/otusoa/web-comment-viewer/commit/e3888326eb9f04dbeeaa33bd66e5d37b1d9d5b08))
+* **pwa:** PWA機能を追加し、アプリのインストール方法を説明 ([84e5e6e](https://github.com/otusoa/web-comment-viewer/commit/84e5e6ec9179efb822c2c49eb4d4f508e96a61b7))
+* **pwa:** ショートカットを追加してアプリのナビゲーションを改善 ([1942f73](https://github.com/otusoa/web-comment-viewer/commit/1942f73dd46a7485c7fc51eee2ea8ba9eb4dd7f5))
+
 ## [1.6.2](https://github.com/otusoa/web-comment-viewer/compare/v1.6.1...v1.6.2) (2026-12-25)
 
 
