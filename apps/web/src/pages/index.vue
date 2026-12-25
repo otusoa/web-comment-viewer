@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import XpButton from '../components/xp/XpButton.vue'
 import XpConfirmDialog from '../components/xp/XpConfirmDialog.vue'
+import XpDialog from '../components/xp/XpDialog.vue'
 import XpGroupBox from '../components/xp/XpGroupBox.vue'
 import XpWindow from '../components/xp/XpWindow.vue'
 import XpStatusBar from '../components/xp/XpStatusBar.vue'
@@ -11,12 +12,16 @@ import { useVenueStatus } from '../composables/useVenueStatus'
 
 const router = useRouter()
 const showEntryConfirm = ref(false)
+const showMacPwaNotice = ref(false)
+const showInstallGuide = ref(false)
+const showInstallationComplete = ref(false)
 const installPrompt = ref<InstallPromptEvent>()
-const installHelp = ref('')
 const installError = ref('')
-const { isPwa, hasInstalledPwa, installCheckError } = usePwaMode()
+const { isPwa, installationCompleted } = usePwaMode()
 const { status, reconnecting } = useVenueStatus()
 const isOpen = computed(() => status.value?.isOpen === true)
+const isMacOS = /Macintosh|Mac OS X/.test(navigator.userAgent)
+  && !(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 const statusText = computed(() => {
   if (!status.value) return reconnecting.value ? '再接続しています…' : '開催状態を確認しています…'
   if (!isOpen.value) return '現在、発表場は開かれていません。'
@@ -28,24 +33,18 @@ type InstallPromptEvent = Event & {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>
 }
 
+let macPwaNoticeShown = false
+
 function captureInstallPrompt(event: Event) {
   if (!('prompt' in event) || typeof event.prompt !== 'function') return
   event.preventDefault()
   installPrompt.value = event as InstallPromptEvent
 }
 
-function clearInstallPrompt() {
-  installPrompt.value = undefined
-}
-
 async function installApp() {
   const prompt = installPrompt.value
-  if (!prompt) {
-    installHelp.value = 'このブラウザーではボタンからインストールできません。ブラウザーのメニューから「アプリをインストール」を選んでください。'
-    return
-  }
+  if (!prompt) return
   installPrompt.value = undefined
-  installHelp.value = ''
   installError.value = ''
   try {
     await prompt.prompt()
@@ -57,11 +56,17 @@ async function installApp() {
 
 onMounted(() => {
   window.addEventListener('beforeinstallprompt', captureInstallPrompt)
-  window.addEventListener('appinstalled', clearInstallPrompt)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('beforeinstallprompt', captureInstallPrompt)
-  window.removeEventListener('appinstalled', clearInstallPrompt)
+})
+
+watch(installationCompleted, completed => {
+  if (!completed) return
+  installPrompt.value = undefined
+  showMacPwaNotice.value = false
+  showInstallGuide.value = false
+  showInstallationComplete.value = true
 })
 
 watch(isOpen, open => {
@@ -71,6 +76,20 @@ watch(isOpen, open => {
 function enterPlayer() {
   showEntryConfirm.value = false
   if (isOpen.value) router.push('/rooms/1/player')
+}
+
+function requestPresenterEntry() {
+  if (isMacOS && !isPwa.value && !macPwaNoticeShown) {
+    macPwaNoticeShown = true
+    showMacPwaNotice.value = true
+    return
+  }
+  showEntryConfirm.value = true
+}
+
+function continueInBrowser() {
+  showMacPwaNotice.value = false
+  showEntryConfirm.value = true
 }
 </script>
 
@@ -86,7 +105,7 @@ function enterPlayer() {
       </div>
       <XpGroupBox legend="参加方法を選んでください">
         <div class="choice">
-          <XpButton :disabled="!isOpen" @click="showEntryConfirm = true">登壇者</XpButton>
+          <XpButton :disabled="!isOpen" @click="requestPresenterEntry">登壇者</XpButton>
           <span>画面を共有してコメントを表示します。</span>
         </div>
         <div class="choice">
@@ -97,14 +116,6 @@ function enterPlayer() {
       <p>
         <RouterLink to="/capture-test">登壇の練習・画面収録の動作確認</RouterLink><br>入室せずにテストコメントを流せます。
       </p>
-      <template v-if="!isPwa && !hasInstalledPwa">
-        <h3 class="subtitle">実験的PWA</h3>
-        <XpButton @click="installApp">アプリをインストール</XpButton>
-        <p v-if="!installPrompt">対応ブラウザーでは、ブラウザーのメニューから「アプリをインストール」を選べます。</p>
-        <p v-if="installHelp" role="status">{{ installHelp }}</p>
-        <p v-if="installError" role="alert">{{ installError }}</p>
-        <p v-if="installCheckError" role="status">{{ installCheckError }}</p>
-      </template>
       <template #status>
         <XpStatusBar>{{ statusText }}</XpStatusBar>
       </template>
@@ -113,6 +124,39 @@ function enterPlayer() {
       @cancel="showEntryConfirm = false">
       <p>発表場に入場しますか？登壇者として参加している人のみお願いします。</p>
     </XpConfirmDialog>
+    <XpConfirmDialog v-if="showMacPwaNotice" title="macOSをご利用の方へ"
+      confirm-label="インストール方法を確認する" cancel-label="ブラウザのまま続ける"
+      @confirm="showMacPwaNotice = false; showInstallGuide = true" @cancel="continueInBrowser">
+      <p>macOSで画面共有を行う場合は、LTだんまくんをアプリ（PWA）としてインストールして利用することを強く推奨します。</p>
+      <p>通常のブラウザから利用すると、発表資料の全画面表示時などに、コメント映像の更新が停止する場合があります。</p>
+      <p>アプリとして利用することで、この問題を回避できる場合があります。</p>
+    </XpConfirmDialog>
+    <XpDialog v-if="showInstallGuide" title="アプリ（PWA）のインストール方法"
+      @close="showInstallGuide = false">
+      <p>ブラウザーによってインストール方法が異なります。次の手順をお試しください。</p>
+      <ul>
+        <li><strong>Safari:</strong> メニューバーの「ファイル」から「Dockに追加」を選びます。</li>
+        <li><strong>Google Chrome:</strong> メニューから「アプリをインストール」または「ページをアプリとしてインストール」を選びます。</li>
+        <li><strong>Microsoft Edge:</strong> メニューの「アプリ」から「このサイトをアプリとしてインストール」を選びます。</li>
+        <li><strong>Firefox:</strong> macOS版には標準のPWAインストール機能がありません。Safari、Chrome、またはEdgeをお試しください。</li>
+      </ul>
+      <p>インストール後は、ブラウザー内のページではなく、Dockなどに追加された「LTだんまくん」のアプリを起動して登壇してください。</p>
+      <p>インストールは任意です。通常のブラウザーからも登壇できます。</p>
+      <XpButton v-if="installPrompt" @click="installApp">アプリをインストール</XpButton>
+      <p v-if="installError" role="alert">{{ installError }}</p>
+      <template #actions>
+        <XpButton autofocus @click="showInstallGuide = false">閉じる</XpButton>
+      </template>
+    </XpDialog>
+    <XpDialog v-if="showInstallationComplete" title="アプリをインストールしました"
+      @close="showInstallationComplete = false">
+      <p>インストールが完了しました。登壇するには、このブラウザーのページではなく、Dockなどに追加された「LTだんまくん」のアプリを起動してください。</p>
+      <p>アプリを起動した後、その画面から登壇者として入室してください。このブラウザーから自動で登壇者画面へ移動することはありません。</p>
+      <p>通常のブラウザーからの登壇も引き続き利用できます。</p>
+      <template #actions>
+        <XpButton autofocus @click="showInstallationComplete = false">閉じる</XpButton>
+      </template>
+    </XpDialog>
   </main>
 </template>
 

@@ -89,3 +89,22 @@ test('通常ブラウザーでもインストール済みPWAを検出する', as
   expect(state.hasInstalledPwa.value).toBe(true)
   expect(getInstalledRelatedApps).toHaveBeenCalledOnce()
 })
+
+test('appinstalledイベントでインストール完了状態を通知する', () => {
+  const mediaQuery = { matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }
+  const listeners = new Map<string, EventListener>()
+  vi.stubGlobal('window', {
+    matchMedia: vi.fn(() => mediaQuery),
+    addEventListener: vi.fn((type: string, listener: EventListener) => {
+      listeners.set(type, listener)
+    }),
+    removeEventListener: vi.fn(),
+  })
+  vi.stubGlobal('navigator', {})
+
+  const state = mountPwaMode()
+  expect(state.hasInstalledPwa.value).toBe(false)
+  listeners.get('appinstalled')?.(new Event('appinstalled'))
+  expect(state.hasInstalledPwa.value).toBe(true)
+  expect(state.installationCompleted.value).toBe(true)
+})
