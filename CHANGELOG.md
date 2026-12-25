@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.6.1](https://github.com/otusoa/web-comment-viewer/compare/v1.6.0...v1.6.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **ci:** PRレビュー指摘に基づきワークフローと手順を修正 ([d4f6777](https://github.com/otusoa/web-comment-viewer/commit/d4f677758eab0a61a0d7b4cd5b8f2755c7bf3cc6))
+* **ci:** 手動再公開時の共有タグ保護とタグ検証を強化 ([651a9dd](https://github.com/otusoa/web-comment-viewer/commit/651a9ddd3bf307a84345e26295d94eda09a93957))
+* **docker:** SQLite保存先の固定とリリースタグ手動再公開に対応 ([b073497](https://github.com/otusoa/web-comment-viewer/commit/b073497de6d6de71418a92e391007c02db856dd9))
+
 ## [1.6.0](https://github.com/otusoa/web-comment-viewer/compare/v1.5.0...v1.6.0) (2026-12-25)
 
 
