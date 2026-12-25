@@ -1,0 +1,49 @@
+{
+  "id": "/",
+  "name": "LTだんまくん（CP-LT）",
+  "short_name": "だんまくん",
+  "description": "LTや勉強会で、参加者のコメントを登壇者の画面にリアルタイムで重ねて表示するアプリです。",
+  "lang": "ja",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#3a6ea5",
+  "background_color": "#3a6ea5",
+  "shortcuts": [
+    {
+      "name": "登壇する",
+      "url": "/rooms/1/player"
+    },
+    {
+      "name": "コメント場",
+      "url": "/rooms/1/post"
+    },
+    {
+      "name": "登壇の練習",
+      "url": "/capture-test"
+    },
+    {
+      "name": "管理画面・共同ホスト用",
+      "url": "/admin"
+    }
+  ],
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "/manifest.webmanifest",
+      "id": "/"
+    }
+  ],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
