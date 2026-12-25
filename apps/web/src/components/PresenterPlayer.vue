@@ -32,6 +32,9 @@ const comments = ref<Comment[]>([])
 const emit = defineEmits<{ reauth: []; closed: []; kicked: [] }>()
 const pipComments = ref<Comment[]>([])
 const pip = shallowRef<Window>()
+const pipVideo = ref<HTMLVideoElement>()
+const diagnosticVideoRefs = { pipVideo }
+const pipMode = ref<'standard' | 'experimental'>('standard')
 type DisplayWindow = Window & {
   documentPictureInPicture?: { requestWindow(options: { width: number; height: number }): Promise<Window> }
 }
@@ -69,12 +72,12 @@ function shouldFocusSource(enabled: boolean, surface?: string) {
   return enabled && (surface === 'browser' || surface === 'window')
 }
 
-const capture = useScreenCapture((options, surface) => {
+const capture = useScreenCapture((options, surface, sourceWindow) => {
   if (wasFullscreen && !document.fullscreenElement && !shouldFocusSource(options.focusSource, surface)) {
     void enterFullscreen(wasAutoFullscreen)
   }
   // 共有先を選んだ直後に小窓を要求し、映像の再生待ちで操作の有効期限が切れるのを防ぐ。
-  if (options.autoPip && !isFirefox) void openPip(true)
+  if (sourceWindow === window && options.autoPip && !isFirefox) void openPip(true)
 })
 const { stream, video, selecting, error, captureWarning, stopCapture } = capture
 const dialogCapture = { ...capture, startCapture }
@@ -146,7 +149,9 @@ function finishExit(leave: boolean) {
 
 function closePip() {
   const popup = pip.value
+  if (popup) capture.cancelPendingCapture(popup)
   pip.value = undefined
+  pipMode.value = 'standard'
   pipComments.value = []
   popup?.close()
 }
@@ -243,9 +248,14 @@ function copyStyles(popup: Window) {
   }
 }
 
-async function openPip(automatic = false) {
-  if (pip.value || openingPip.value) return
-  if (!canOpenPip || (!stream.value && !selecting.value)) return
+async function openPip(automatic = false, experimental = false) {
+  if (pip.value) {
+    if (experimental && practice && pipApi) pipMode.value = 'experimental'
+    return pip.value
+  }
+  if (openingPip.value) return
+  if (experimental && (!practice || !pipApi)) return
+  if (!canOpenPip || (!stream.value && !selecting.value && !experimental)) return
   const current = stream.value
   openingPip.value = true
   pipError.value = ''
@@ -254,13 +264,16 @@ async function openPip(automatic = false) {
       ? await pipApi.requestWindow({ width: 640, height: 360 })
       : window.open('', '_blank', 'popup,width=640,height=360')
     if (!popup) throw new Error()
-    if (!player.value || (!stream.value && !selecting.value)) return popup.close()
+    if (!player.value || (!stream.value && !selecting.value && !experimental)) return popup.close()
     pipPromptDismissed.value = false
     confirmPlayerFullscreen.value = false
+    pipMode.value = experimental ? 'experimental' : 'standard'
     pip.value = popup
     popup.addEventListener('pagehide', () => {
       if (pip.value === popup) {
+        capture.cancelPendingCapture(popup)
         pip.value = undefined
+        pipMode.value = 'standard'
         pipComments.value = []
       }
     }, { once: true })
@@ -280,6 +293,19 @@ async function openPip(automatic = false) {
   }
 }
 
+function openExperimentalPip() {
+  void openPip(false, true)
+}
+
+function startExperimentalCapture() {
+  const popup = pip.value
+  if (!popup || pipMode.value !== 'experimental' || selecting.value) return
+  error.value = ''
+  void capture.startCapture(popup)
+}
+
+const pipCaptureAvailable = computed(() => !!pip.value?.navigator.mediaDevices?.getDisplayMedia)
+
 let autoFullscreen = false
 let wasFullscreen = false
 let wasAutoFullscreen = false
@@ -292,7 +318,7 @@ watch(selecting, active => {
     return
   }
   if (wasFullscreen && stream.value && !document.fullscreenElement) fullscreenFallback.value = true
-  if (!stream.value) closePip()
+  if (!stream.value && pipMode.value !== 'experimental') closePip()
 }, { flush: 'sync' })
 
 watch(stream, (current, previous) => {
@@ -305,7 +331,7 @@ watch(stream, (current, previous) => {
       void document.exitFullscreen().catch(() => { error.value = '全画面表示を終了できませんでした。' })
     }
     autoFullscreen = false
-    closePip()
+    if (pipMode.value !== 'experimental') closePip()
     minimized.value = false
     moved.value = false
   } else {
@@ -434,12 +460,27 @@ function removeComment(id: string) {
       <small v-if="pip">小窓が映り込む場合は、別のモニターに移動してください。</small>
     </section>
     <Teleport v-if="pip" :to="pip.document.body">
-      <div class="pip-label" :class="{ preparing: guided }">確認用の小窓｜共有しない</div>
+      <div v-if="pipMode !== 'experimental'" class="pip-label" :class="{ preparing: guided }">確認用の小窓｜共有しない</div>
       <div v-if="!stream" class="player pip">
-        <p class="pip-notice"><strong>これは「だんまくん」の小窓です</strong><br>共有する画面を選ぶと、ここに映像とコメントが表示されます。</p>
+        <template v-if="pipMode === 'experimental'">
+          <p class="pip-notice">
+            <strong>実験的な小窓からの画面収録</strong><br>
+            小窓内のボタンから画面を選択してください。
+          </p>
+          <p v-if="!pipCaptureAvailable" class="pip-notice" role="alert">
+            この小窓から画面収録を開始できません。元の画面に戻り、従来の「画面収録開始」を利用してください。
+          </p>
+          <p v-if="error" class="pip-notice" role="alert">{{ error }}</p>
+          <XpButton v-if="pipCaptureAvailable" icon="screen" :disabled="selecting" @click="startExperimentalCapture">
+            {{ selecting ? '画面選択中…' : 'この小窓から画面収録を開始' }}
+          </XpButton>
+        </template>
+        <p v-else class="pip-notice">
+          <strong>これは「だんまくん」の小窓です</strong><br>共有する画面を選ぶと、ここに映像とコメントが表示されます。
+        </p>
       </div>
       <div v-else class="player pip">
-        <video :class="{ concealed: hideMirror }" :srcObject="stream" autoplay muted playsinline
+        <video ref="pipVideo" :class="{ concealed: hideMirror }" :srcObject="stream" autoplay muted playsinline
           disablepictureinpicture></video>
         <p v-if="hideMirror" class="pip-notice"><strong>だんまくんの小窓</strong><br>資料に切り替えると映像が再開します</p>
         <div class="pip-comments">
@@ -560,7 +601,8 @@ function removeComment(id: string) {
       <p v-if="!guided && pip" class="pip-hint">配信先では「だんまくんタブ本体」を共有してください。<template
           v-if="needsMirrorGuard">小窓が繰り返し映る場合は、別のモニターに移動してください。(firefoxの場合は縮小化できます)</template></p>
       <p v-else-if="!guided && stream && canOpenPip && !openingPip" class="pip-hint">「小窓で表示」を押すと、コメント付きの映像が開きます。</p>
-      <PracticePanel v-if="practice" :capture="capture" @comment="practiceComment" />
+      <PracticePanel v-if="practice" :capture="capture" :pip-video="diagnosticVideoRefs.pipVideo"
+        :experimental-pip-available="!!pipApi" @comment="practiceComment" @experimental="openExperimentalPip" />
       <div class="actions">
         <XpButton icon="guide" v-if="!guided" @click="step = 'method'">登壇準備ガイド</XpButton>
         <XpButton icon="skip" v-if="guided && (!stream || step === 'method')" :disabled="selecting"

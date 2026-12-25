@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useIntervalFn, useTimeoutFn } from '@vueuse/core'
+import type { Ref } from 'vue'
 import XpButton from './xp/XpButton.vue'
 import type { useScreenCapture } from '../composables/useScreenCapture'
 import { useCaptureDiagnostics } from '../composables/useCaptureDiagnostics'
 
-const props = defineProps<{ capture: ReturnType<typeof useScreenCapture> }>()
-const emit = defineEmits<{ comment: [text: string] }>()
-const { rows, markdown } = useCaptureDiagnostics(props.capture)
+const props = defineProps<{
+  capture: ReturnType<typeof useScreenCapture>
+  pipVideo: Ref<HTMLVideoElement | undefined>
+  experimentalPipAvailable: boolean
+}>()
+const emit = defineEmits<{ comment: [text: string]; experimental: [] }>()
+const { rows, markdown } = useCaptureDiagnostics(props.capture, props.pipVideo)
 const copying = ref(false)
 const copied = ref(false)
 const manualCopy = ref('')
@@ -50,6 +55,21 @@ async function copyResult() {
       </XpButton>
     </form>
   </fieldset>
+  <fieldset>
+    <legend>実験機能</legend>
+    <p>Document PiP の小窓から画面収録を開始し、従来方式と比較します。</p>
+    <XpButton icon="pip"
+      :disabled="!experimentalPipAvailable || capture.selecting.value || !!capture.stream.value"
+      @click="emit('experimental')">
+      小窓から画面収録（実験的）
+    </XpButton>
+    <p v-if="!experimentalPipAvailable" role="status">
+      このブラウザは Document PiP に対応していません。下の従来の「画面収録開始」を利用してください。
+    </p>
+    <p v-else-if="capture.stream.value" role="status">
+      実験方式を試すには、現在の画面収録を停止してから小窓を開いてください。
+    </p>
+  </fieldset>
   <details>
     <summary>診断結果</summary>
     <dl>
@@ -57,7 +77,8 @@ async function copyResult() {
         <dt>{{ label }}</dt><dd>{{ value }}</dd>
       </template>
     </dl>
-    <p>時間と回数はこのページでの累計です。ブラウザ側の共有停止も終了回数に含まれる場合があります。</p>
+    <p>映像更新は画面内容が静止している間は増えない場合があります。時間と回数はこのページでの累計です。</p>
+    <p>ブラウザ側の共有停止も終了回数に含まれる場合があります。</p>
     <XpButton :icon="copied ? 'done' : 'copy'" :disabled="copying" @click="copyResult">{{ copied ? 'コピーしました' : '診断結果をコピー' }}</XpButton>
     <template v-if="manualCopy">
       <p role="status">自動でコピーできませんでした。下の診断結果を選択してコピーしてください。</p>

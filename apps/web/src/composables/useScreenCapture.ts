@@ -3,10 +3,10 @@ import { useEventListener, useWakeLock } from '@vueuse/core'
 import { captureOptions, useCaptureSettings, type CaptureSettings } from './useCaptureSettings'
 import { useCaptureMonitor } from './useCaptureMonitor'
 
-function displayOptions(settings: CaptureSettings) {
+function displayOptions(settings: CaptureSettings, sourceWindow: Window) {
   const options = captureOptions(settings)
   // フォーカスの指定は共有開始時だけ有効。再共有ごとに新しく作る。
-  const { CaptureController } = window as Window & {
+  const { CaptureController } = sourceWindow as Window & {
     CaptureController?: new () => { setFocusBehavior(behavior: 'focus-capturing-application' | 'focus-captured-surface'): void }
   }
   if (!CaptureController) return options
@@ -19,7 +19,9 @@ function displayOptions(settings: CaptureSettings) {
   }
 }
 
-export function useScreenCapture(onSelected?: (settings: CaptureSettings, surface?: string) => void) {
+export function useScreenCapture(
+  onSelected?: (settings: CaptureSettings, surface: string | undefined, sourceWindow: Window) => void,
+) {
   const video = ref<HTMLVideoElement>()
   const stream = shallowRef<MediaStream>()
   const settings = useCaptureSettings()
@@ -35,6 +37,7 @@ export function useScreenCapture(onSelected?: (settings: CaptureSettings, surfac
     return stream.value && lock.isActive.value && !lock.sentinel.value?.released ? '有効' : '未取得'
   })
   let pending: AbortController | undefined
+  let pendingWindow: Window | undefined
   let requesting = false
 
   async function syncLock() {
@@ -56,6 +59,7 @@ export function useScreenCapture(onSelected?: (settings: CaptureSettings, surfac
   function stopCapture() {
     pending?.abort()
     pending = undefined
+    pendingWindow = undefined
     selecting.value = false
     showWarning.value = false
     captureWarning.value = ''
@@ -65,26 +69,39 @@ export function useScreenCapture(onSelected?: (settings: CaptureSettings, surfac
   useEventListener(window, 'pagehide', stopCapture)
   onBeforeUnmount(stopCapture)
 
-  async function startCapture() {
+  function cancelPendingCapture(sourceWindow: Window) {
+    if (pendingWindow !== sourceWindow) return
+    pending?.abort()
+    pending = undefined
+    pendingWindow = undefined
+    selecting.value = false
+  }
+
+  async function startCapture(sourceWindow: Window = window) {
     if (selecting.value) return
     showWarning.value = false
     error.value = ''
-    if (!navigator.mediaDevices?.getDisplayMedia) {
-      error.value = '画面共有に対応したブラウザで、HTTPS または localhost から開いてください。'
+    if (!sourceWindow.navigator.mediaDevices?.getDisplayMedia) {
+      error.value = sourceWindow === window
+        ? '画面共有に対応したブラウザで、HTTPS または localhost から開いてください。'
+        : 'この小窓から画面収録を開始できません。元の画面から従来方式を利用してください。'
       return
     }
     const request = new AbortController()
     const choice = { ...settings.value }
     pending = request
+    pendingWindow = sourceWindow
     selecting.value = true
     let candidate: MediaStream | undefined
     const probe = document.createElement('video')
     try {
-      candidate = await navigator.mediaDevices.getDisplayMedia(onSelected ? displayOptions(choice) : captureOptions(choice))
+      candidate = await sourceWindow.navigator.mediaDevices.getDisplayMedia(
+        onSelected ? displayOptions(choice, sourceWindow) : captureOptions(choice),
+      )
       if (request.signal.aborted) return
       const track = candidate.getVideoTracks()[0]
       if (!track || !candidate.active) throw new Error()
-      onSelected?.(choice, track.getSettings().displaySurface)
+      onSelected?.(choice, track.getSettings().displaySurface, sourceWindow)
       // 新しい映像が再生できるまで、現在の共有と監視を維持する。
       probe.muted = true
       probe.playsInline = true
@@ -121,10 +138,14 @@ export function useScreenCapture(onSelected?: (settings: CaptureSettings, surfac
       for (const track of candidate?.getTracks() ?? []) track.stop()
       if (pending === request) {
         pending = undefined
+        pendingWindow = undefined
         selecting.value = false
       }
     }
   }
 
-  return { video, stream, settings, applied, selecting, error, showWarning, captureWarning, lockStatus, endedCount, startCapture, stopCapture }
+  return {
+    video, stream, settings, applied, selecting, error, showWarning, captureWarning, lockStatus, endedCount,
+    startCapture, cancelPendingCapture, stopCapture,
+  }
 }
