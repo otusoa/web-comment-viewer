@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.6.0](https://github.com/otusoa/web-comment-viewer/compare/v1.5.0...v1.6.0) (2026-12-25)
+
+
+### Features
+
+* 共同ホスト機能にキャッシュ機能を追加 ([36d9a82](https://github.com/otusoa/web-comment-viewer/commit/36d9a82fa8b83d02725c3b63c52dc96c63e66107))
+* 共同ホスト機能に統計設定を追加し、管理者の統計情報を更新 ([b1b4d7b](https://github.com/otusoa/web-comment-viewer/commit/b1b4d7b5860bef172b391658a4f2a75151469c4d))
+
+
+### Bug Fixes
+
+* TurnstileWidgetに進行状況表示を追加し、useTurnstileのチェック状態を管理 ([1eddadf](https://github.com/otusoa/web-comment-viewer/commit/1eddadf603753072ab8c16ba6e7564d05f9342dc))
+* 修正された依存関係のバージョン指定と renovate.json の設定を更新 ([8ea3d70](https://github.com/otusoa/web-comment-viewer/commit/8ea3d70c9613c8f534800ff3dc1d7778204685c9))
+
 ## [1.5.0](https://github.com/otusoa/web-comment-viewer/compare/v1.4.0...v1.5.0) (2026-12-24)
 
 
