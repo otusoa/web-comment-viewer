@@ -519,14 +519,7 @@ function removeComment(id: string) {
         <template v-else>
           <h2>{{ canOpenPip ? 4 : 3 }}　{{ online ? '会議アプリで画面を共有' : '会場のスクリーンに映す' }}</h2>
           <p v-if="practice" class="practice-note">練習では共有不要です。共有すると練習の様子も映ります。</p>
-          <template v-if="online">
-            <p>ZoomやSlackの「画面共有」で、<strong>緑の帯</strong>がある次のタブまたはウィンドウを選びます。</p>
-            <p v-if="isMac" class="macos-share-note">
-              <strong>macOSをご利用の方へ</strong><br>
-              フルスクリーンにすると、画面共有の対象に登壇画面が表示されなくなる場合があります。<br>
-              その場合は、Option（⌥）キーを押しながらウィンドウ左上の緑色のボタンをクリックしてください。
-            </p>
-          </template>
+          <p v-if="online">ZoomやSlackの「画面共有」で、<strong>緑の帯</strong>がある次のタブまたはウィンドウを選びます。</p>
           <p v-else>この登壇者画面を会場のスクリーンに移し、<strong>{{ fullscreen ? '全画面のままにします。' : '下の「全画面」を押します。' }}</strong></p>
           <div class="output-target">
             <div class="sample" aria-hidden="true">
@@ -873,8 +866,7 @@ video {
     margin-top: 0.25rem;
   }
 
-  .practice-note,
-  .macos-share-note {
+  .practice-note {
     background: #fffbdc;
     padding: 0.35rem 0.6rem;
     border: 1px solid #dbc889;
