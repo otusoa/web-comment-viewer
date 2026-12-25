@@ -204,7 +204,7 @@ const returnHelp = computed(() => {
     return isMac ? '⌘ + Tab で資料のアプリを選択' : 'Alt + Tab で資料のウィンドウを選択'
   }
   if (sharedSurface.value === 'browser') {
-    return 'Ctrl + Tab で資料のタブに切り替え'
+    return isMac ? 'Control + Tab で資料のタブに切り替え' : 'Ctrl + Tab で資料のタブに切り替え'
   }
   return ''
 })

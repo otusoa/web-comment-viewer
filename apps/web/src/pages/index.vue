@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import SiteFooter from '../components/site/SiteFooter.vue'
 import XpButton from '../components/xp/XpButton.vue'
 import XpConfirmDialog from '../components/xp/XpConfirmDialog.vue'
 import XpGroupBox from '../components/xp/XpGroupBox.vue'
@@ -30,38 +29,35 @@ function enterPlayer() {
 </script>
 
 <template>
-  <div class="home">
-    <main class="desktop">
-      <XpWindow title="発表場">
-        <div class="kv">
-          <div>
-            <p class="subtitle">プログラミング部</p>
-            <h1 class="title"><i>ようこそ！</i></h1>
-          </div>
-          <img src="/favicon.svg" width="100" height="100" alt="イメージキャラクター" />
+  <main class="desktop">
+    <XpWindow title="発表場">
+      <div class="kv">
+        <div>
+          <p class="subtitle">プログラミング部</p>
+          <h1 class="title"><i>ようこそ！</i></h1>
         </div>
-        <XpGroupBox legend="参加方法を選んでください">
-          <div class="choice">
-            <XpButton :disabled="!isOpen" @click="showEntryConfirm = true">登壇者</XpButton>
-            <span>画面を共有してコメントを表示します。</span>
-          </div>
-          <div class="choice">
-            <XpButton :disabled="!isOpen" @click="router.push('/rooms/1/post')">コメント場</XpButton>
-            <span>発表を見ながらコメントを送ります。</span>
-          </div>
-        </XpGroupBox>
-        <p><RouterLink to="/capture-test">登壇の練習・画面収録の動作確認</RouterLink><br>入室せずにテストコメントを流せます。</p>
-        <template #status>
-          <XpStatusBar>{{ statusText }}</XpStatusBar>
-        </template>
-      </XpWindow>
-      <XpConfirmDialog v-if="showEntryConfirm" title="発表者入室の確認" confirm-label="入室する" @confirm="enterPlayer"
-        @cancel="showEntryConfirm = false">
-        <p>発表場に入場しますか？登壇者として参加している人のみお願いします。</p>
-      </XpConfirmDialog>
-    </main>
-    <SiteFooter />
-  </div>
+        <img src="/favicon.svg" width="100" height="100" alt="イメージキャラクター" />
+      </div>
+      <XpGroupBox legend="参加方法を選んでください">
+        <div class="choice">
+          <XpButton :disabled="!isOpen" @click="showEntryConfirm = true">登壇者</XpButton>
+          <span>画面を共有してコメントを表示します。</span>
+        </div>
+        <div class="choice">
+          <XpButton :disabled="!isOpen" @click="router.push('/rooms/1/post')">コメント場</XpButton>
+          <span>発表を見ながらコメントを送ります。</span>
+        </div>
+      </XpGroupBox>
+      <p><RouterLink to="/capture-test">登壇の練習・画面収録の動作確認</RouterLink><br>入室せずにテストコメントを流せます。</p>
+      <template #status>
+        <XpStatusBar>{{ statusText }}</XpStatusBar>
+      </template>
+    </XpWindow>
+    <XpConfirmDialog v-if="showEntryConfirm" title="発表者入室の確認" confirm-label="入室する" @confirm="enterPlayer"
+      @cancel="showEntryConfirm = false">
+      <p>発表場に入場しますか？登壇者として参加している人のみお願いします。</p>
+    </XpConfirmDialog>
+  </main>
 </template>
 
 <style scoped lang="scss">
@@ -71,16 +67,6 @@ function enterPlayer() {
   gap: var(--xp-space);
   margin: var(--xp-space);
   justify-content: space-between;
-}
-
-.home {
-  display: grid;
-  grid-template-rows: 1fr auto;
-  min-height: 100dvh;
-}
-
-.desktop {
-  min-height: auto;
 }
 
 .subtitle {

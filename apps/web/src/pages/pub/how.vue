@@ -8,6 +8,7 @@ import XpStatusBar from '../../components/xp/XpStatusBar.vue'
 import { useHead } from '@unhead/vue'
 
 const active = ref('participant')
+const isMac = /Macintosh/.test(navigator.userAgent)
 const tabs = [
   { id: 'participant', label: '参加者' },
   { id: 'presenter', label: '登壇者' },
@@ -50,7 +51,12 @@ useHead({
             </ol>
           </XpGroupBox>
           <p class="hint">画面共有には対応ブラウザと、HTTPSまたはlocalhostでの接続が必要です。</p>
-          <p class="hint">画面共有した際、全画面のまま裏画面いくには、Windowsだと、<code>Alt + Tab</code> をクリックし、ウィンドウを選択してね。</p>
+          <p class="hint">
+            画面共有した際、全画面のまま資料に戻るには、
+            <template v-if="isMac">Macでは<code>⌘ + Tab</code></template>
+            <template v-else>Windowsでは<code>Alt + Tab</code></template>
+            を使い、ウィンドウを選択してください。
+          </p>
         </template>
 
         <template #admin>
