@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.8.0](https://github.com/otusoa/web-comment-viewer/compare/v1.7.0...v1.8.0) (2026-12-25)
+
+
+### Features
+
+* macOSでのPWA利用を推奨する案内を追加 ([b286dd8](https://github.com/otusoa/web-comment-viewer/commit/b286dd8bc65fe35913fe21626f68037c4c4cfead))
+* PWAインストール完了時の通知機能を追加し、インストールガイドを更新 ([2d14811](https://github.com/otusoa/web-comment-viewer/commit/2d148116cf2ea7658bb06408d8650402dc8ca6d2))
+
 ## [1.7.0](https://github.com/otusoa/web-comment-viewer/compare/v1.6.2...v1.7.0) (2026-12-25)
 
 
