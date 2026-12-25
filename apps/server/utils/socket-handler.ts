@@ -24,7 +24,21 @@ export function socketHandler(route: Exclude<Channel, 'cohost'>) {
         headers: event.req.headers,
         query: { disableRefresh: true },
       })
-      return session?.user.id === adminId ? session.session.expiresAt.getTime() : undefined
+      const u = session?.user as (typeof session extends null | undefined ? never : NonNullable<typeof session>['user']) & {
+        role?: string | null
+        banned?: boolean | null
+      }
+      if (!session || u.banned) return undefined
+      const role = u.role
+      if (role === 'admin' && u.id === adminId) {
+        if (route === 'admin') channel = 'admin'
+        return session.session.expiresAt.getTime()
+      }
+      if (role === 'operator') {
+        if (route === 'admin') channel = 'operator'
+        return session.session.expiresAt.getTime()
+      }
+      return undefined
     }
     let expiresAt: number | undefined
     let joinTimer: ReturnType<typeof setTimeout> | undefined
@@ -62,8 +76,8 @@ export function socketHandler(route: Exclude<Channel, 'cohost'>) {
           joinTimer = setTimeout(() => peer.close(1008, 'Join timeout'), 5000)
           return
         }
-        attach(channel, peer, { expiresAt, hostId, refresh: channel === 'admin' ? adminExpiry : undefined })
-        if (channel === 'public' || channel === 'admin' || channel === 'cohost') {
+        attach(channel, peer, { expiresAt, hostId, refresh: (channel === 'admin' || channel === 'operator') ? adminExpiry : undefined })
+        if (channel === 'public' || channel === 'admin' || channel === 'operator' || channel === 'cohost') {
           const { isOpen, pinEnabled } = venue.settings()
           sendToPeer(channel, peer, { type: 'venue.updated', isOpen, pinEnabled })
         }

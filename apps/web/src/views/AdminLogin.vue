@@ -87,14 +87,14 @@ async function login() {
 </script>
 
 <template>
-  <XpWindow title="運営者ログイン" class="login" :closable="!busy" @close="router.replace('/')">
+  <XpWindow title="管理画面ログイン" class="login" :closable="!busy" @close="router.replace('/')">
     <form @submit.prevent="login" :aria-busy="busy">
       <div class="banner">
         <span class="withicons-suite--user-key"></span>
         <div><strong>発表場の管理</strong><br />ログイン方法を選んでください。</div>
       </div>
       <div class="row">
-        <XpButton :aria-pressed="!coHost" :disabled="busy || !coHost" @click="coHost = false">管理者</XpButton>
+        <XpButton :aria-pressed="!coHost" :disabled="busy || !coHost" @click="coHost = false">管理者・運営者</XpButton>
         <XpButton :aria-pressed="coHost" :disabled="busy || coHost" @click="coHost = true">共同ホスト</XpButton>
       </div>
       <XpTextBox v-if="coHost" v-model="pin" label="共同ホスト用PIN（半角英数字12文字）" type="password"

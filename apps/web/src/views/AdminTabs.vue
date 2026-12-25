@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import type { AdminPin, AdminStats, AdminVenue, UpdateVenueRequest } from 'shared'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import type { AdminAccountInfo, AdminPin, AdminStats, AdminVenue, UpdateVenueRequest } from 'shared'
+import AdminAccountTab from '../components/admin/AdminAccountTab.vue'
+import AdminOperatorsTab from '../components/admin/AdminOperatorsTab.vue'
 import XpButton from '../components/xp/XpButton.vue'
 import CoHostPanel from './CoHostPanel.vue'
 import XpConfirmDialog from '../components/xp/XpConfirmDialog.vue'
@@ -16,14 +18,25 @@ const props = defineProps<{ initial: AdminStats; signingOut: boolean }>()
 const emit = defineEmits<{ expired: []; logout: []; close: []; busy: [boolean] }>()
 const { stats, connection, error, busy, request, refresh, run } =
   useAdminStats(props.initial, () => emit('expired'))
-const admin = props.initial.role === 'admin'
+const isAdmin = props.initial.role === 'admin'
+const isAccountOperator = props.initial.role === 'admin' || props.initial.role === 'operator'
+const admin = isAccountOperator
+const accountInfo = ref<AdminAccountInfo | null>(null)
+async function loadAccountInfo() {
+  const res = await fetch('/api/admin/me', { cache: 'no-store' })
+  if (res.ok) accountInfo.value = await res.json()
+}
+onMounted(loadAccountInfo)
+const roleLabels = { admin: '管理者', operator: '運営者', cohost: '共同ホスト' } as const
 const tabs = [
   { id: 'general', label: '全般' },
   { id: 'invite', label: '招待' },
-  ...(admin ? [
+  ...(isAccountOperator ? [
     { id: 'cohost', label: '共同ホスト' },
     { id: 'security', label: 'セキュリティ' },
   ] : []),
+  ...(isAdmin ? [{ id: 'operators', label: '運営者' }] : []),
+  ...(isAccountOperator ? [{ id: 'account', label: 'アカウント' }] : []),
   { id: 'status', label: '状態' },
   { id: 'about', label: 'バージョン情報' },
 ]
@@ -275,11 +288,18 @@ async function copyPin() {
           <span>参加者　{{ stats.connections.participant }}</span>
           <span>登壇者　{{ stats.connections.presenter }}</span>
           <span>管理者　{{ stats.connections.admin }}</span>
+          <span>運営者　{{ stats.connections.operator }}</span>
           <span>共同ホスト　{{ stats.connections.cohost }}</span>
         </div>
       </XpGroupBox>
       <p>コメント保持件数　{{ stats.commentCount }} 件</p>
       <p>最終更新　{{ localTime(stats.observedAt) }}</p>
+    </template>
+    <template v-if="isAdmin" #operators>
+      <AdminOperatorsTab :locked="locked" />
+    </template>
+    <template v-if="isAccountOperator" #account>
+      <AdminAccountTab :account="accountInfo" :locked="locked" @updated="loadAccountInfo" />
     </template>
     <template #about>
       <strong class="heading">LT だんまくん</strong>
@@ -303,6 +323,10 @@ async function copyPin() {
     <XpButton @click="draft = undefined; error = ''">編集を破棄して最新の設定を表示</XpButton>
   </div>
   <div class="window-actions">
+    <span class="role-badge">
+      <template v-if="isAccountOperator && accountInfo?.displayName">{{ accountInfo.displayName }}（{{ roleLabels[stats.role] }}）</template>
+      <template v-else>{{ roleLabels[stats.role] }}</template>
+    </span>
     <XpButton class="logout" :disabled="locked" @click="pending = 'logout'">ログアウト</XpButton>
     <XpButton :disabled="locked || conflict" @click="draft ? pending = 'ok' : emit('close')">OK</XpButton>
     <XpButton :disabled="locked" @click="emit('close')">キャンセル</XpButton>

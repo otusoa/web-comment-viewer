@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { check, index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { user } from './auth-schema'
 
 export * from './auth-schema'
 
@@ -34,9 +35,37 @@ export const venueSession = sqliteTable('venueSession', {
   venueId: text().notNull().references(() => venue.id, { onDelete: 'cascade' }),
   tokenHash: text().notNull().unique(),
   accessVersion: integer().notNull(),
+  entryMethod: text().notNull().default('pin'),
+  authSourceId: text(),
+  authSessionId: text(),
   createdAt: date().notNull().default(sql`(unixepoch('subsec') * 1000)`),
   expiresAt: date().notNull(),
-}, t => [index('venue_session_expiry').on(t.expiresAt)])
+}, t => [
+  index('venue_session_expiry').on(t.expiresAt),
+  index('venue_session_auth').on(t.authSourceId, t.authSessionId),
+])
+
+export const operatorInvitation = sqliteTable('operatorInvitation', {
+  id: text().primaryKey(),
+  tokenHash: text().notNull().unique(),
+  expiresAt: date().notNull(),
+  usedAt: date(),
+  revokedAt: date(),
+  createdAt: date().notNull().default(sql`(unixepoch('subsec') * 1000)`),
+}, t => [index('operator_invitation_expiry').on(t.expiresAt)])
+
+export const passwordResetToken = sqliteTable('passwordResetToken', {
+  id: text().primaryKey(),
+  userId: text().notNull().references(() => user.id, { onDelete: 'cascade' }),
+  tokenHash: text().notNull().unique(),
+  expiresAt: date().notNull(),
+  usedAt: date(),
+  revokedAt: date(),
+  createdAt: date().notNull().default(sql`(unixepoch('subsec') * 1000)`),
+}, t => [
+  index('password_reset_user').on(t.userId),
+  index('password_reset_expiry').on(t.expiresAt),
+])
 
 export const coHostSession = sqliteTable('coHostSession', {
   id: text().primaryKey(),

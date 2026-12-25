@@ -5,7 +5,7 @@ import { presenterDisconnected, presenterStatus, resetPresenter, takePresenterFo
 import { commentCount } from './comment-store'
 import { statsChanged } from './stats-events'
 
-export type Channel = 'public' | 'participant' | 'presenter' | 'admin' | 'cohost'
+export type Channel = 'public' | 'participant' | 'presenter' | 'admin' | 'operator' | 'cohost'
 interface Connection {
   hostId?: string
   expiresAt?: number
@@ -18,6 +18,7 @@ const channels: Record<Channel, Map<Peer, Connection>> = {
   participant: new Map(),
   presenter: new Map(),
   admin: new Map(),
+  operator: new Map(),
   cohost: new Map(),
 }
 
@@ -83,7 +84,10 @@ export function revokeCoHosts(id?: string) {
 }
 
 export function recheckAdmins() {
-  return Promise.all([...channels.admin].map(([peer, connection]) => checkExpiry('admin', peer, connection)))
+  return Promise.all([
+    ...[...channels.admin].map(([peer, connection]) => checkExpiry('admin', peer, connection)),
+    ...[...channels.operator].map(([peer, connection]) => checkExpiry('operator', peer, connection)),
+  ])
 }
 
 export function attach(channel: Channel, peer: Peer, connection: Connection) {
@@ -115,7 +119,7 @@ export function broadcastComment(comment: Comment) {
 }
 
 export function broadcastVenueState({ isOpen, pinEnabled }: AdminVenue) {
-  for (const channel of ['public', 'admin', 'cohost'] as const) {
+  for (const channel of ['public', 'admin', 'operator', 'cohost'] as const) {
     for (const peer of channels[channel].keys()) {
       sendToPeer(channel, peer, { type: 'venue.updated', isOpen, pinEnabled })
     }
@@ -131,11 +135,12 @@ export function getAdminStats({ venue, coHostExpiresAt }: StatsSettings, role: A
     participant: channels.participant.size,
     presenter: channels.presenter.size,
     admin: channels.admin.size,
+    operator: channels.operator.size,
     cohost: channels.cohost.size,
   }
   return {
     role,
-    ...(role === 'admin' && { coHostExpiresAt }),
+    ...(role !== 'cohost' && { coHostExpiresAt }),
     observedAt: new Date(now).toISOString(),
     venue,
     connections: { ...connections, total: Object.values(connections).reduce((sum, count) => sum + count, 0) },
@@ -145,9 +150,9 @@ export function getAdminStats({ venue, coHostExpiresAt }: StatsSettings, role: A
 }
 
 export function broadcastAdminStats(settings: () => StatsSettings) {
-  if (!channels.admin.size && !channels.cohost.size) return
+  if (!channels.admin.size && !channels.operator.size && !channels.cohost.size) return
   const snapshot = settings()
-  for (const role of ['admin', 'cohost'] as const) {
+  for (const role of ['admin', 'operator', 'cohost'] as const) {
     if (!channels[role].size) continue
     const stats = getAdminStats(snapshot, role)
     for (const peer of channels[role].keys()) sendToPeer(role, peer, { type: 'admin.stats', stats })

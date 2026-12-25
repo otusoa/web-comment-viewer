@@ -58,5 +58,6 @@ declare module 'h3' {
   interface H3EventContext {
     trustedOrigins: ReadonlySet<string>
     auth: Promise<ReturnType<typeof createAuth> | null>
+    db: ReturnType<typeof openDatabase>
   }
 }

@@ -28,12 +28,49 @@ export function getCoHost(event: H3Event) {
   return event.context.venue.coHosts.find(getCookie(event, coHostCookie))
 }
 
+export interface OperatorAuthContext {
+  role: OperatorRole
+  userId: string | null
+  sessionId: string | null
+  username: string | null
+  displayName: string | null
+}
+
 export async function getOperatorSession(event: H3Event): Promise<OperatorRole | undefined> {
   const admin = await getAdminSession(event)
   const host = getCoHost(event)
   if (admin && host) throw new HTTPError({ status: 409 })
-  if (admin && admin.user.id !== adminId) throw new HTTPError({ status: 403 })
-  return admin ? 'admin' : host ? 'cohost' : undefined
+  if (admin) {
+    const u = admin.user as typeof admin.user & {
+      role?: string | null
+      banned?: boolean | null
+      username?: string | null
+      displayUsername?: string | null
+    }
+    const role = u.role
+    if (role !== 'admin' && role !== 'operator') throw new HTTPError({ status: 403 })
+    if (role === 'admin' && u.id !== adminId) throw new HTTPError({ status: 403 })
+    if (u.banned) throw new HTTPError({ status: 403 })
+    event.context.operatorAuth = {
+      role,
+      userId: u.id,
+      sessionId: admin.session.id,
+      username: u.displayUsername ?? u.username ?? null,
+      displayName: u.name ?? null,
+    }
+    return role
+  }
+  if (host) {
+    event.context.operatorAuth = {
+      role: 'cohost',
+      userId: null,
+      sessionId: host.id,
+      username: null,
+      displayName: null,
+    }
+    return 'cohost'
+  }
+  return undefined
 }
 
 export async function requireOperator(event: H3Event) {
@@ -47,8 +84,15 @@ export async function requireAdmin(event: H3Event) {
   if (await requireOperator(event) !== 'admin') throw new HTTPError({ status: 403 })
 }
 
+export async function requireAccountOperator(event: H3Event) {
+  const role = await requireOperator(event)
+  if (role !== 'admin' && role !== 'operator') throw new HTTPError({ status: 403 })
+  return role
+}
+
 declare module 'h3' {
   interface H3EventContext {
     operator: OperatorRole
+    operatorAuth?: OperatorAuthContext
   }
 }

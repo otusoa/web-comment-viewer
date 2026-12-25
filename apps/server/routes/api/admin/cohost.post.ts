@@ -1,6 +1,6 @@
 import { defineHandler, readValidatedBody } from 'h3'
 import { z } from 'zod'
-import { requireAdmin } from '../../../utils/require-admin'
+import { requireAccountOperator } from '../../../utils/require-admin'
 
 const change = z.strictObject({
   revision: z.number().int().nonnegative(),
@@ -9,6 +9,6 @@ const change = z.strictObject({
 
 export default defineHandler(async event => {
   const { revision, hours } = await readValidatedBody(event, change)
-  await requireAdmin(event)
+  await requireAccountOperator(event)
   return event.context.venue.coHosts.change(revision, hours)
 })
