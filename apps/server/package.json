@@ -1,6 +1,6 @@
 {
   "name": "server",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "scripts": {
     "dev": "nitro dev --port 3000",
     "build": "nitro build",

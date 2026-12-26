@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.9.1](https://github.com/otusoa/web-comment-viewer/compare/v1.9.0...v1.9.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **errorハンドリング:** ヘッダーのロール確認周りをエラーに強くした ([d89db40](https://github.com/otusoa/web-comment-viewer/commit/d89db407e593271e0f878e341b03e0e1a8adfe16))
+* **role-stetus-header:** ヘッダーの状態管理を修正 ([2a4397d](https://github.com/otusoa/web-comment-viewer/commit/2a4397dd032af69f62cdda508c138af639aa0c8d))
+* 別ウィンドウから戻った場合に表示が更新されない可能性を修正 ([29af4b4](https://github.com/otusoa/web-comment-viewer/commit/29af4b452ec8d3e197556132ffcefadf0fd9965f))
+
 ## [1.9.0](https://github.com/otusoa/web-comment-viewer/compare/v1.8.0...v1.9.0) (2026-12-26)
 
 
