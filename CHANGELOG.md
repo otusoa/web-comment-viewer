@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.9.0](https://github.com/otusoa/web-comment-viewer/compare/v1.8.0...v1.9.0) (2026-12-26)
+
+
+### Features
+
+* **auth:** 管理者・運営者のセッション一覧と個別失効を追加 ([dd07dc3](https://github.com/otusoa/web-comment-viewer/commit/dd07dc32a57d198c69adeb730fe8209ba421349d))
+* **管理者機能を追加:** j管理者不在でも使えるよ!。大量のdiffテロを追加 ([7e10da5](https://github.com/otusoa/web-comment-viewer/commit/7e10da59ab95b817df58f5b6ff40c84f13545176))
+
+
+### Bug Fixes
+
+* **auth:** セッション失効範囲の明確化と管理画面の改善 ([555e00d](https://github.com/otusoa/web-comment-viewer/commit/555e00d957d176b68c8345352e0d7f8cdcf83656))
+
 ## [1.8.0](https://github.com/otusoa/web-comment-viewer/compare/v1.7.0...v1.8.0) (2026-12-25)
 
 
