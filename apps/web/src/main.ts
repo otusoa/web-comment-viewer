@@ -7,6 +7,12 @@ import { routes, handleHotUpdate } from 'vue-router/auto-routes'
 import './styles/theme.scss'
 import './styles/icons.scss'
 
+// ルーターの履歴や遷移先に招待・再設定トークンを残さない。
+let operatorToken: string | null = null
+if (/^\/operator\/(register|reset)\/?$/.test(location.pathname)) {
+  operatorToken = new URLSearchParams(location.hash.slice(1)).get('token')
+  history.replaceState(history.state, '', location.pathname)
+}
 const router = createRouter({ history: createWebHistory(), routes })
 if (import.meta.hot) handleHotUpdate(router)
 
@@ -22,4 +28,9 @@ router.afterEach((_to, _from, failure) => {
 })
 const app = createApp(App, { status, navigationFailed }).use(createHead())
 if (!status) app.use(router)
+app.provide('takeOperatorToken', () => {
+  const value = operatorToken
+  operatorToken = null
+  return value
+})
 app.mount(root)

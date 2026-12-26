@@ -8,10 +8,27 @@ import { logger } from '../utils/logger'
 
 export const adminId = 'admin'
 
+export const usernameRule = z.string().regex(/^[a-zA-Z0-9_.]{3,30}$/)
+export const passwordRule = z.string().min(8).max(128).refine(value => !!value.trim())
+export const nameRule = z.string().regex(/^[^\p{Cc}\p{Zl}\p{Zp}]+$/u).trim().min(1).max(50)
+
+export type Database = ReturnType<typeof openDatabase>
+export type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0]
+
+export function createCredentialUser(tx: Transaction, id: string, name: string, displayUsername: string, hash: string) {
+  tx.insert(user).values({
+    id, name, displayUsername, username: displayUsername.toLowerCase(),
+    role: id === adminId ? 'admin' : 'operator', email: id + '@cp-lt.invalid',
+  }).run()
+  tx.insert(account).values({
+    id: randomUUID(), accountId: id, userId: id, providerId: 'credential', password: hash,
+  }).run()
+}
+
 export function readAdminConfig() {
   const result = z.object({
-    ADMIN_USERNAME: z.string().regex(/^[a-zA-Z0-9_.]{3,30}$/),
-    ADMIN_PASSWORD: z.string().min(8).max(128).refine(value => value.trim().length > 0),
+    ADMIN_USERNAME: usernameRule,
+    ADMIN_PASSWORD: passwordRule,
   }).safeParse(process.env)
   if (!result.success) {
     const fields = result.error.issues.map(issue => issue.path.join('.'))
@@ -20,28 +37,38 @@ export function readAdminConfig() {
   return result.data
 }
 
-export async function syncAdmin(
+export function syncAdmin(
   db: ReturnType<typeof openDatabase>,
   auth: ReturnType<typeof createAuth>,
   config: ReturnType<typeof readAdminConfig>,
 ) {
-  const { password } = await auth.$context
-  const { ADMIN_USERNAME: name, ADMIN_PASSWORD: value } = config
-  const profile = { name, username: name.toLowerCase(), displayUsername: name }
-  const users = db.select().from(user).limit(2).all()
+  // Nitro の起動中に衝突を同期的に検出する。
+  const owner = db.select().from(user).where(eq(user.username, config.ADMIN_USERNAME.toLowerCase())).get()
+  if (owner && owner.role !== 'admin') {
+    logger.error({ event: 'admin.username.conflict' }, '管理者のユーザー名が運営者と重複しています')
+    throw new Error('管理者のユーザー名が運営者と重複しています')
+  }
+  const users = db.select().from(user).where(eq(user.role, 'admin')).limit(2).all()
   const current = users[0]
   if (users.length > 1 || (current && current.id !== adminId)) {
     throw new Error('単一管理者の設定と既存ユーザーが一致しません')
   }
+  return synchronize(db, auth, config, current)
+}
+
+async function synchronize(
+  db: Database,
+  auth: ReturnType<typeof createAuth>,
+  config: ReturnType<typeof readAdminConfig>,
+  current?: typeof user.$inferSelect,
+) {
+  const { ADMIN_USERNAME: name, ADMIN_PASSWORD: value } = config
+  const profile = { name, username: name.toLowerCase(), displayUsername: name }
+  const { password } = await auth.$context
   if (!current) {
     const hash = await password.hash(value)
     db.transaction(tx => {
-      // Better Auth の必須列を満たす内部用の値。ログインやメール送信には使わない。
-      tx.insert(user).values({ id: adminId, email: 'admin@cp-lt.invalid', ...profile }).run()
-      tx.insert(account).values({
-        id: randomUUID(), accountId: adminId, userId: adminId,
-        providerId: 'credential', password: hash,
-      }).run()
+      createCredentialUser(tx, adminId, name, name, hash)
     })
     logger.info({ event: 'admin.created' }, '管理者を作成しました')
     return

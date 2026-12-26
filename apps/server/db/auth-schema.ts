@@ -1,5 +1,5 @@
 import { relations, sql } from "drizzle-orm";
-import { sqliteTable, text, integer, index } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, index, uniqueIndex, check } from "drizzle-orm/sqlite-core";
 
 export const user = sqliteTable("user", {
   id: text("id").primaryKey(),
@@ -18,7 +18,14 @@ export const user = sqliteTable("user", {
     .notNull(),
   username: text("username").unique(),
   displayUsername: text("display_username"),
-});
+  role: text("role", { enum: ["admin", "operator"] }).notNull().default("operator"),
+  banned: integer("banned", { mode: "boolean" }).notNull().default(false),
+  banReason: text("ban_reason"),
+  banExpires: integer("ban_expires", { mode: "timestamp_ms" }),
+}, t => [
+  uniqueIndex("single_admin").on(t.role).where(sql`${t.role} = 'admin'`),
+  check("management_role", sql`${t.role} in ('admin','operator')`),
+]);
 
 export const session = sqliteTable(
   "session",
@@ -32,6 +39,7 @@ export const session = sqliteTable(
     updatedAt: integer("updated_at", { mode: "timestamp_ms" })
       .$onUpdate(() => /* @__PURE__ */ new Date())
       .notNull(),
+    impersonatedBy: text("impersonated_by"),
     ipAddress: text("ip_address"),
     userAgent: text("user_agent"),
     userId: text("user_id")

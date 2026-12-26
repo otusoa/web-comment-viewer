@@ -1,12 +1,14 @@
 import type { Peer } from 'crossws'
 import type { AdminStats, AdminVenue, Comment, SocketMessage, VenueNotice } from 'shared'
 import { logger } from './logger'
-import { presenterDisconnected, presenterStatus, resetPresenter, takePresenterForKick } from './presenter-slot'
+import { presenterDisconnected, presenterStatus, recheckReservation, resetPresenter, takePresenterForKick } from './presenter-slot'
 import { commentCount } from './comment-store'
 import { statsChanged } from './stats-events'
 
-export type Channel = 'public' | 'participant' | 'presenter' | 'admin' | 'cohost'
+export type Channel = 'public' | 'participant' | 'presenter' | 'admin' | 'operator' | 'cohost'
 interface Connection {
+  userId?: string
+  sessionId?: string
   hostId?: string
   expiresAt?: number
   timer?: ReturnType<typeof setTimeout>
@@ -17,6 +19,7 @@ const channels: Record<Channel, Map<Peer, Connection>> = {
   public: new Map(),
   participant: new Map(),
   presenter: new Map(),
+  operator: new Map(),
   admin: new Map(),
   cohost: new Map(),
 }
@@ -77,13 +80,37 @@ function scheduleExpiry(channel: Channel, peer: Peer, connection: Connection) {
 }
 
 export function revokeCoHosts(id?: string) {
+  recheckReservation()
+  for (const channel of ['participant', 'presenter'] as const) {
+    for (const [peer, c] of channels[channel]) if (c.hostId && (!id || id === c.hostId)) expire(channel, peer)
+  }
   for (const [peer, connection] of channels.cohost) {
     if (!id || connection.hostId === id) disconnect('cohost', peer)
   }
 }
 
 export function recheckAdmins() {
-  return Promise.all([...channels.admin].map(([peer, connection]) => checkExpiry('admin', peer, connection)))
+  recheckReservation()
+  return Promise.all((['admin', 'operator', 'participant', 'presenter'] as const).flatMap(channel =>
+    [...channels[channel]].filter(([, c]) => c.userId || channel === 'admin' || channel === 'operator')
+      .map(([peer, c]) => checkExpiry(channel, peer, c))))
+}
+
+type SessionScope =
+  | { type: 'all' }
+  | { type: 'others'; keep: string }
+  | { type: 'single'; id: string }
+
+export function disconnectSessions(userId: string, scope: SessionScope) {
+  recheckReservation()
+  for (const channel of ['admin', 'operator', 'participant', 'presenter'] as const) {
+    for (const [peer, c] of channels[channel]) {
+      if (c.userId !== userId) continue
+      if (scope.type === 'others' && c.sessionId === scope.keep) continue
+      if (scope.type === 'single' && c.sessionId !== scope.id) continue
+      expire(channel, peer)
+    }
+  }
 }
 
 export function attach(channel: Channel, peer: Peer, connection: Connection) {
@@ -97,7 +124,7 @@ export function sendToPeer(channel: Channel, peer: Peer, message: SocketMessage)
   const connection = channels[channel].get(peer)
   if (!connection) return
   if (connection.expiresAt && connection.expiresAt <= Date.now()) {
-    expire(channel, peer)
+    void checkExpiry(channel, peer, connection)
     return
   }
   try {
@@ -115,7 +142,7 @@ export function broadcastComment(comment: Comment) {
 }
 
 export function broadcastVenueState({ isOpen, pinEnabled }: AdminVenue) {
-  for (const channel of ['public', 'admin', 'cohost'] as const) {
+  for (const channel of ['public', 'admin', 'operator', 'cohost'] as const) {
     for (const peer of channels[channel].keys()) {
       sendToPeer(channel, peer, { type: 'venue.updated', isOpen, pinEnabled })
     }
@@ -131,11 +158,12 @@ export function getAdminStats({ venue, coHostExpiresAt }: StatsSettings, role: A
     participant: channels.participant.size,
     presenter: channels.presenter.size,
     admin: channels.admin.size,
+    operator: channels.operator.size,
     cohost: channels.cohost.size,
   }
   return {
     role,
-    ...(role === 'admin' && { coHostExpiresAt }),
+    ...(role !== 'cohost' && { coHostExpiresAt }),
     observedAt: new Date(now).toISOString(),
     venue,
     connections: { ...connections, total: Object.values(connections).reduce((sum, count) => sum + count, 0) },
@@ -145,9 +173,9 @@ export function getAdminStats({ venue, coHostExpiresAt }: StatsSettings, role: A
 }
 
 export function broadcastAdminStats(settings: () => StatsSettings) {
-  if (!channels.admin.size && !channels.cohost.size) return
+  if (!channels.admin.size && !channels.operator.size && !channels.cohost.size) return
   const snapshot = settings()
-  for (const role of ['admin', 'cohost'] as const) {
+  for (const role of ['admin', 'operator', 'cohost'] as const) {
     if (!channels[role].size) continue
     const stats = getAdminStats(snapshot, role)
     for (const peer of channels[role].keys()) sendToPeer(role, peer, { type: 'admin.stats', stats })

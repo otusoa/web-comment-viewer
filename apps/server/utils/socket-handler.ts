@@ -1,6 +1,5 @@
 import { defineWebSocketHandler } from 'h3'
 import type { Hooks } from 'crossws'
-import { adminId } from '../db/admin'
 import { getCoHost } from './require-admin'
 import { getVenueSession } from './venue-cookie'
 import { attach, detach, sendToPeer, type Channel } from './socket-channels'
@@ -18,13 +17,29 @@ export function socketHandler(route: Exclude<Channel, 'cohost'>) {
     let channel: Channel = route
     let hostId: string | undefined
     const entry = () => getVenueSession(event)
+    let userId: string | undefined
+    let sessionId: string | undefined
+    const refresh = async () => sessionId ? venue.sessions.sourceExpiry(channel, sessionId, userId) : undefined
+    const entryConnection = () => {
+      const current = entry()
+      if (!current || !('sourceId' in current)) return { expiresAt }
+      return {
+        expiresAt: current.expiresAt.getTime(), refresh: async () => entry()?.expiresAt.getTime(),
+        sessionId: current.sourceId ?? undefined, userId: current.sourceUser ?? undefined,
+        hostId: current.method === 'cohost' ? current.sourceId ?? undefined : undefined,
+      }
+    }
     const adminExpiry = async () => {
       const auth = await event.context.auth
       const session = await auth?.api.getSession({
         headers: event.req.headers,
         query: { disableRefresh: true },
       })
-      return session?.user.id === adminId ? session.session.expiresAt.getTime() : undefined
+      if (!session || (session.user.role !== 'admin' && session.user.role !== 'operator')) return
+      channel = session.user.role
+      userId = session.user.id
+      sessionId = session.session.id
+      return venue.sessions.sourceExpiry(channel, sessionId, userId)
     }
     let expiresAt: number | undefined
     let joinTimer: ReturnType<typeof setTimeout> | undefined
@@ -48,6 +63,10 @@ export function socketHandler(route: Exclude<Channel, 'cohost'>) {
         if (!expiresAt && !hostId) return new Response(null, { status: 401 })
       },
       open(peer) {
+        if (sessionId && !venue.sessions.sourceExpiry(channel, sessionId, userId)) {
+          peer.close(4003)
+          return
+        }
         if (channel === 'cohost' && (!hostId || getCoHost(event)?.id !== hostId)) {
           peer.close(4003)
           return
@@ -62,8 +81,9 @@ export function socketHandler(route: Exclude<Channel, 'cohost'>) {
           joinTimer = setTimeout(() => peer.close(1008, 'Join timeout'), 5000)
           return
         }
-        attach(channel, peer, { expiresAt, hostId, refresh: channel === 'admin' ? adminExpiry : undefined })
-        if (channel === 'public' || channel === 'admin' || channel === 'cohost') {
+        attach(channel, peer, channel === 'participant' ? entryConnection() :
+          { expiresAt, hostId, userId, sessionId, refresh: sessionId ? refresh : undefined })
+        if (channel === 'public' || route === 'admin' || channel === 'cohost') {
           const { isOpen, pinEnabled } = venue.settings()
           sendToPeer(channel, peer, { type: 'venue.updated', isOpen, pinEnabled })
         }
@@ -94,10 +114,11 @@ export function socketHandler(route: Exclude<Channel, 'cohost'>) {
           peer.close(venue.settings().isOpen ? 4003 : 4004)
           return
         }
-        const token = claimSlot(peer, session.id, session.expiresAt.getTime(), parsed.data.token)
+        const token = claimSlot(peer, session.id, session.expiresAt.getTime(), parsed.data.token,
+          () => entry()?.expiresAt.getTime())
         if (!token) return
         joined = true
-        attach(channel, peer, { expiresAt })
+        attach(channel, peer, entryConnection())
         sendToPeer(channel, peer, { type: 'player.accepted', token })
       },
       close(peer, { code }) {

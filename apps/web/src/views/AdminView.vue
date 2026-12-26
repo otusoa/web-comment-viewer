@@ -20,6 +20,7 @@ const error = ref('')
 const signingOut = ref(false)
 const saving = ref(false)
 const conflict = ref(false)
+const expired = ref(false)
 const retry = ref(0)
 let redirectTarget: string | undefined
 
@@ -41,7 +42,7 @@ watch([() => route.path, retry], async ([path], _, onCleanup) => {
     const response = await fetch('/api/admin/stats', { signal: controller.signal, cache: 'no-store' })
     if (response.status === 409) {
       conflict.value = true
-      error.value = '管理者と共同ホストの認証が重複しています。共同ホストからログアウトしてください。'
+      error.value = '管理者・運営者と共同ホストの認証が重複しています。共同ホストからログアウトしてください。'
       return
     }
     if (response.status !== 401 && !response.ok) {
@@ -50,6 +51,7 @@ watch([() => route.path, retry], async ([path], _, onCleanup) => {
     }
     const data = response.ok ? await response.json() : undefined
     if (controller.signal.aborted) return
+    if (data) expired.value = false
     stats.value = data
     const target = data ? '/admin' : '/admin/login'
     if (path !== target) {
@@ -70,6 +72,7 @@ async function logout() {
     const host = conflict.value || stats.value?.role === 'cohost'
     const response = await fetch(host ? '/api/cohost/logout' : '/api/auth/sign-out', { method: 'POST' })
     if (!response.ok) throw new Error()
+    expired.value = false
     retry.value++
   } catch {
     error.value = 'ログアウトできませんでした。もう一度お試しください。'
@@ -86,7 +89,7 @@ async function logout() {
     </XpWindow>
     <XpWindow v-else-if="stats" class="admin-window" title="発表場のプロパティ" :closable="!saving && !signingOut"
       @close="router.push('/')">
-      <AdminTabs :initial="stats" :signing-out="signingOut" @expired="retry++" @busy="saving = $event" @logout="logout"
+      <AdminTabs :initial="stats" :signing-out="signingOut" @expired="expired = !signingOut; retry++" @busy="saving = $event" @logout="logout"
         @close="router.push('/')" />
       <p v-if="error" role="alert">{{ error }}</p>
     </XpWindow>
@@ -97,7 +100,7 @@ async function logout() {
         <XpButton @click="retry++">再試行</XpButton>
       </div>
     </XpWindow>
-    <AdminLogin v-else />
+    <AdminLogin v-else :expired="expired" />
   </main>
 </template>
 

@@ -1,7 +1,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
-export type UserRole = 'admin' | 'cohost' | 'guest' | 'conflict' | 'loading'
+export type UserRole = 'admin' | 'operator' | 'cohost' | 'guest' | 'conflict' | 'loading'
 
 const role = ref<UserRole>('loading')
 let initialized = false
@@ -21,8 +21,8 @@ async function fetchUserRole(signal?: AbortSignal) {
       role.value = 'guest'
       return
     }
-    const data = await response.json() as { role?: 'admin' | 'cohost' }
-    role.value = data.role === 'admin' || data.role === 'cohost' ? data.role : 'guest'
+    const data = await response.json() as { role?: 'admin' | 'operator' | 'cohost' }
+    role.value = data.role === 'admin' || data.role === 'operator' || data.role === 'cohost' ? data.role : 'guest'
   } catch (cause) {
     if (cause instanceof DOMException && cause.name === 'AbortError') return
     role.value = 'guest'
@@ -49,6 +49,8 @@ export function useUserRole() {
     switch (role.value) {
       case 'admin':
         return '管理者'
+      case 'operator':
+        return '運営者'
       case 'cohost':
         return '共同ホスト'
       case 'conflict':

@@ -33,6 +33,7 @@ export default definePlugin((nitro) => {
   cleanupTimer.unref()
   nitro.hooks.hook('request', (event) => {
     const context = event.req.context ??= {}
+    context.db = db
     context.auth = ready
     context.trustedOrigins = trustedOrigins
     context.venue = venue

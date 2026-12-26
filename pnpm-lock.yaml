@@ -209,6 +209,9 @@ importers:
       better-sqlite3:
         specifier: ^13.2.0
         version: 13.2.0
+      bowser:
+        specifier: ^2.15.1
+        version: 2.15.1
       crossws:
         specifier: ^0.4.17
         version: 0.4.17(srvx@1.0.11)
@@ -1534,6 +1537,9 @@ packages:
 
   birpc@2.9.0:
     resolution: {integrity: sha512-KrayHS5pBi69Xi9JmvoqrIgYGDkD6mcSe/i6YKi3w5kekCLzrX4+nawcXqrj2tIp50Kw/mT/s3p+GVK0A0sKxw==}
+
+  bowser@2.15.1:
+    resolution: {integrity: sha512-ma47ABeUiTsmG4McKDtGCgQSiTCatM97Mlbn13K42N1kPSFE14oN3WFMjtyL4KubhGvQTqYheKl4Qx2bJtMXLQ==}
 
   browserslist@4.29.6:
     resolution: {integrity: sha512-CmVVIQ3RVc5HxYEc9X84GvxK/C8C1wH8TlKAiO7uTxF8PDwt7r8t9Qk3J9NkMOVzX5O/HbLv3yzxZg9HPrnI9w==}
@@ -3538,6 +3544,8 @@ snapshots:
       node-addon-api: 8.9.2
 
   birpc@2.9.0: {}
+
+  bowser@2.15.1: {}
 
   browserslist@4.29.6:
     dependencies:

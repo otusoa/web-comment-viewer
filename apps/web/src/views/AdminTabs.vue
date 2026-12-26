@@ -3,6 +3,8 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { AdminPin, AdminStats, AdminVenue, UpdateVenueRequest } from 'shared'
 import XpButton from '../components/xp/XpButton.vue'
 import CoHostPanel from './CoHostPanel.vue'
+import AccountPanel from './AccountPanel.vue'
+import OperatorsPanel from './OperatorsPanel.vue'
 import XpConfirmDialog from '../components/xp/XpConfirmDialog.vue'
 import XpGroupBox from '../components/xp/XpGroupBox.vue'
 import XpTabs from '../components/xp/XpTabs.vue'
@@ -16,13 +18,17 @@ const props = defineProps<{ initial: AdminStats; signingOut: boolean }>()
 const emit = defineEmits<{ expired: []; logout: []; close: []; busy: [boolean] }>()
 const { stats, connection, error, busy, request, refresh, run } =
   useAdminStats(props.initial, () => emit('expired'))
-const admin = props.initial.role === 'admin'
+const admin = props.initial.role !== 'cohost'
+const owner = props.initial.role === 'admin'
+const roleLabel = owner ? '管理者' : admin ? '運営者' : '共同ホスト'
 const tabs = [
   { id: 'general', label: '全般' },
   { id: 'invite', label: '招待' },
   ...(admin ? [
     { id: 'cohost', label: '共同ホスト' },
     { id: 'security', label: 'セキュリティ' },
+    ...(owner ? [{ id: 'operators', label: '運営者' }] : []),
+    { id: 'account', label: 'アカウント' },
   ] : []),
   { id: 'status', label: '状態' },
   { id: 'about', label: 'バージョン情報' },
@@ -165,7 +171,14 @@ async function copyPin() {
 </script>
 
 <template>
+  <p class="identity">{{ stats.identity?.name }}（{{ roleLabel }}）</p>
   <XpTabs v-model="tab" :tabs="tabs" label="発表場の管理">
+    <template #operators>
+      <OperatorsPanel v-if="owner && tab === 'operators'" :request :run :locked />
+    </template>
+    <template #account>
+      <AccountPanel v-if="admin && stats.identity && tab === 'account'" :identity="stats.identity" :owner :request :refresh :run :locked />
+    </template>
     <template #general>
       <XpGroupBox legend="発表場">
         <strong class="heading">{{ venue.isOpen ? '開催中' : '開催停止中' }}</strong>
@@ -189,7 +202,7 @@ async function copyPin() {
         </template>
         <span v-else>開催中にPINを確認できます。</span>
       </XpGroupBox>
-      <p>{{ admin ? '管理者' : '共同ホスト' }}としてログイン中です。招待文は「招待」タブからコピーできます。</p>
+      <p>招待文は「招待」タブからコピーできます。</p>
     </template>
     <template #invite>
       <p class="invite-note">
@@ -275,6 +288,7 @@ async function copyPin() {
           <span>参加者　{{ stats.connections.participant }}</span>
           <span>登壇者　{{ stats.connections.presenter }}</span>
           <span>管理者　{{ stats.connections.admin }}</span>
+          <span>運営者　{{ stats.connections.operator }}</span>
           <span>共同ホスト　{{ stats.connections.cohost }}</span>
         </div>
       </XpGroupBox>
@@ -316,6 +330,7 @@ async function copyPin() {
 </template>
 
 <style scoped lang="scss">
+.identity { margin: 0 0 6px; overflow-wrap: anywhere; }
 .window-actions {
   flex-shrink: 0;
 }

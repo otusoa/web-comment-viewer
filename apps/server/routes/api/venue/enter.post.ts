@@ -29,7 +29,7 @@ export default defineHandler(async (event): Promise<VenueEntryResult> => {
     return { code: 'ENTRY_CHANGED' }
   }
   if (!pinEnabled || exempt) {
-    issueVenueCookie(event)
+    issueVenueCookie(event, pinEnabled ? session : 'disabled')
     return { code: 'OK' }
   }
 

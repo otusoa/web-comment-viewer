@@ -84,14 +84,19 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
     return cookieOf(response, 'cp_lt_login=')
   }
 
-  async function request(path: string, cookie = '', body?: object, status = 200, token?: string) {
+  async function request(path: string, cookie = '', body?: object, status = 200, token?: string, clientIp?: string) {
     const action = path === '/api/auth/sign-in/username' ? 'admin_login'
       : path === '/api/cohost/login' ? 'cohost_login'
+      : path === '/api/operator/link' && body && 'kind' in body ? 'operator_' + body.kind
       : path === '/api/venue/enter' ? 'room_entry' : ''
     if ((action === 'admin_login' || action === 'cohost_login') && !cookie.includes('cp_lt_login=')) {
       cookie = [cookie, await prepareLogin()].filter(Boolean).join('; ')
     }
     const headers = new Headers({ origin, cookie, 'content-type': 'application/json' })
+    if (clientIp) {
+      headers.set('x-origin-secret', 'test-origin')
+      headers.set('cf-connecting-ip', clientIp)
+    }
     if (enabled && action && token !== '') headers.set('x-turnstile-token', token ?? action)
     const response = await fetch(origin + path, {
       method: body ? (path === '/api/admin/venue' ? 'PATCH' : 'POST') : 'GET',
@@ -336,6 +341,121 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   const connect = (cookie: string) => new WebSocket(origin.replace('http:', 'ws:') + '/ws/admin', {
     headers: { origin, cookie },
   })
+  const operators = '/api/admin/operators'
+  const link = '/api/operator/link'
+  const account = '/api/admin/account'
+  const loginPath = '/api/auth/sign-in/username'
+  const issueToken = async (action: string, id?: string) => {
+    const result = await (await request(operators, admin, { action, id })).json() as { path: string }
+    const token = result.path.split('#token=')[1]
+    assert.match(token, /^[\w-]{43}$/)
+    assert.ok(!logs.includes(token))
+    return token
+  }
+  await request(operators, host, { action: 'list' }, 403)
+  await request(account, host, { action: 'others' }, 403)
+  await request(account, admin, { action: 'name', name: '変更不可' }, 403)
+  await request('/api/auth/admin/list-users', admin, undefined, 404)
+  const invitation = await issueToken('invite')
+  const registration = { token: invitation, kind: 'register', check: false, username: 'Example', name: '運営担当', password, confirm: password }
+  await request(link, admin, registration, 409)
+  await request(link, '', { ...registration, check: true })
+  const attempts = await Promise.all([1, 2].map(() => fetch(origin + link, {
+    method: 'POST', headers: { origin, 'content-type': 'application/json', 'x-turnstile-token': 'operator_register' },
+    body: JSON.stringify(registration),
+  })))
+  assert.deepEqual(attempts.map(response => response.status).sort(), [200, 410])
+  await request(link, '', registration, 410)
+  const invites = await Promise.all(Array.from({ length: 10 }, () => issueToken('invite')))
+  await request(operators, admin, { action: 'invite' }, 409)
+  await request(operators, admin, { action: 'revoke' })
+  await request(link, '', { token: invites[0], kind: 'register', check: true }, 410)
+  const operatorLogin = async (value: string, clientIp?: string) => cookieOf(await request(loginPath, '', {
+    username: 'example', password: value,
+  }, 200, undefined, clientIp), 'better-auth.session_token=')
+  const otherSession = await operatorLogin(password)
+  const op = await operatorLogin(password)
+  const opStats = await (await request(stats, op)).json() as AdminStats
+  assert.equal(opStats.role, 'operator')
+  assert.equal(opStats.identity?.name, '運営担当')
+  const id = opStats.identity!.id
+  const sessions = '/api/admin/sessions'
+  type SessionItem = { id: string; current: boolean }
+  const ownSessions = await (await request(sessions, op, { action: 'list' })).json() as SessionItem[]
+  assert.equal(ownSessions.length, 2)
+  assert.equal(ownSessions[0].current, true)
+  assert.ok(ownSessions.every((row: object) => !('token' in row) && !('userAgent' in row)))
+  await request(sessions, op, { action: 'revoke', id: ownSessions[0].id }, 403)
+  await request(sessions, op, { action: 'list', userId: id }, 403)
+  await request(sessions, host, { action: 'list' }, 403)
+  await request(sessions, admin, { action: 'revoke', id: ownSessions[1].id }, 404)
+  const managed = await (await request(sessions, admin, { action: 'list', userId: id })).json() as SessionItem[]
+  assert.equal(managed.length, 2)
+  assert.ok(managed.every((row: { current: boolean }) => !row.current))
+  const listing = await (await request(operators, admin, { action: 'list', query: 'EXAM', state: 'active' })).text()
+  assert.equal(JSON.parse(listing).users.length, 1)
+  assert.ok(!listing.includes('tokenHash') && !listing.includes('@cp-lt.invalid'))
+  await request(operators, op, { action: 'list' }, 403)
+  await request(loginPath, op, { username: 'tester', password }, 409)
+  await request(manage, op)
+  await request(account, op, { action: 'name', name: '担当者' })
+  const old = await issueToken('reset', id)
+  const changedPassword = password + '!'
+  await request(account, op, { action: 'password', current: password, password: changedPassword, confirm: changedPassword })
+  await request(stats, otherSession, undefined, 401)
+  await request(link, '', { token: old, kind: 'reset', check: true }, 410)
+  const pass = cookieOf(await request(enter, op, {}), 'cp_lt_venue=')
+  const socket = connect(op)
+  await waitFor(socket, 'message')
+  const dependent = presenter(pass)
+  await waitFor(dependent, 'message')
+  const closedAdmin = waitFor(socket, 'close')
+  const closedPlayer = waitFor(dependent, 'close')
+  await request(operators, admin, { action: 'ban', id })
+  assert.equal((await closedAdmin).code, 4003)
+  assert.equal((await closedPlayer).code, 4003)
+  await request(stats, op, undefined, 401)
+  await request(comments, pass, undefined, 403)
+  await request(comments, admitted)
+  await request(operators, admin, { action: 'reset', id }, 409)
+  await request(operators, admin, { action: 'restore', id })
+  const restored = await operatorLogin(changedPassword)
+  const stale = await issueToken('reset', id)
+  const fresh = await issueToken('reset', id)
+  await request(link, '', { token: stale, kind: 'reset', check: true }, 410)
+  await request(link, '', { token: fresh, kind: 'reset', check: false, password, confirm: password })
+  await request(stats, restored, undefined, 401)
+  async function connectOperator(clientIp: string) {
+    const cookie = await operatorLogin(password, clientIp)
+    const rows = await (await request(sessions, cookie, { action: 'list' })).json() as SessionItem[]
+    const entry = cookieOf(await request(enter, cookie, {}), 'cp_lt_venue=')
+    const management = connect(cookie)
+    const participant = new WebSocket(origin.replace('http:', 'ws:') + '/ws/participant', {
+      headers: { origin, cookie: entry },
+    })
+    t.onTestFinished(() => { management.close(); participant.close() })
+    await Promise.all([waitFor(management, 'message'), waitFor(participant, 'open')])
+    return { cookie, entry, management, participant, sessionId: rows[0].id }
+  }
+  const a = await connectOperator('192.0.2.21')
+  const b = await connectOperator('192.0.2.22')
+  const c = await connectOperator('192.0.2.23')
+  const disconnectedSockets = Promise.all([waitFor(b.management, 'close'), waitFor(b.participant, 'close')])
+  await request(sessions, admin, { action: 'revoke', userId: id, id: b.sessionId })
+  assert.deepEqual((await disconnectedSockets).map(event => event.code), [4003, 4003])
+  await request(stats, b.cookie, undefined, 401)
+  await request(comments, b.entry, undefined, 403)
+  for (const survivor of [a, c]) {
+    await request(stats, survivor.cookie)
+    await request(comments, survivor.entry)
+    assert.equal(survivor.management.readyState, WebSocket.OPEN)
+    assert.equal(survivor.participant.readyState, WebSocket.OPEN)
+    survivor.management.close()
+    survivor.participant.close()
+  }
+  await request(stats, admin)
+  await request(operators, admin, { action: 'delete', id, username: 'other' }, 400)
+  await request(operators, admin, { action: 'delete', id, username: 'Example' })
   const firstHostSocket = connect(host)
   await waitFor(firstHostSocket, 'message')
   const second = connect(otherHost)
@@ -361,7 +481,7 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   await request(venue, otherHost, { revision: 10, isOpen: false })
   await request(venue, otherHost, { revision: 11, isOpen: true })
   await request(comments, admitted, undefined, 403)
-  const stillEntered = cookieOf(await request(enter, otherHost, {}), 'cp_lt_venue=')
+  const exemptEntry = cookieOf(await request(enter, otherHost, {}), 'cp_lt_venue=')
   const adminSocket = connect(admin)
   let latestStats: AdminStats | undefined
   adminSocket.addEventListener('message', event => {
@@ -381,7 +501,7 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   assert.ok(!hostMessages.includes('comment.created'))
   await request(stats, otherHost, undefined, 401)
   assert.equal((await entryStatus(otherHost)).requiresPin, true)
-  await request(comments, stillEntered)
+  await request(comments, exemptEntry, undefined, 403)
   await request(signIn, '', credentials, 401)
   const current = cookieOf(await request(signIn, '', { pin: replacement.pin }), 'cp_lt_cohost=')
   const third = connect(current)
@@ -390,7 +510,7 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   assert.equal((await generate(13, null)).pin, null)
   assert.equal((await removed).code, 4003)
   await request(stats, current, undefined, 401)
-  await request(comments, stillEntered)
+  await request(comments, exemptEntry, undefined, 403)
   assert.equal((await adminStats()).coHostExpiresAt, null)
   const limited = await generate(14, 'untilClose')
   assert.equal((await adminStats()).coHostExpiresAt, 'untilClose')
