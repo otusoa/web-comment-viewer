@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.11.0](https://github.com/otusoa/web-comment-viewer/compare/v1.10.1...v1.11.0) (2026-12-26)
+
+
+### Features
+
+* **invitation:** PIN付き招待リンクからの自動入場を追加 ([996f765](https://github.com/otusoa/web-comment-viewer/commit/996f7650dc4d31af2b7f124f9b28a06ffe267127))
+
 ## [1.10.1](https://github.com/otusoa/web-comment-viewer/compare/v1.10.0...v1.10.1) (2026-12-26)
 
 
