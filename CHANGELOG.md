@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.10.0](https://github.com/otusoa/web-comment-viewer/compare/v1.9.1...v1.10.0) (2026-12-26)
+
+
+### Features
+
+* **venue:** コメント投稿の一時停止・再開と弾幕消去を追加 ([ecc2102](https://github.com/otusoa/web-comment-viewer/commit/ecc2102ff7fb69a4d5480627ddd281e7bf87991c))
+* **venue:** コメント投稿の一時停止・再開と弾幕消去を追加 ([041a448](https://github.com/otusoa/web-comment-viewer/commit/041a448eddcd548774b7f2c91349a7fd23876041))
+
+
+### Bug Fixes
+
+* **adminPanel:** 開催状態が変わって緊急操作を中止した場合、管理画面に「開催状態が変更されたため、操作を中止しました。」と表示する ([95f8bb4](https://github.com/otusoa/web-comment-viewer/commit/95f8bb400dc8d33057e319a01e3ed66c475a619d))
+* **comment:** 先ほどのコミットのレビューバックを反映して修正。バグ修正中心 ([8e941a6](https://github.com/otusoa/web-comment-viewer/commit/8e941a61b4e29ea80f526db4859a2b20671bbe08))
+* **player-ws:** 古い接続が4007を受信できない場合の修正 ([942f268](https://github.com/otusoa/web-comment-viewer/commit/942f2686b959aac2c47e3ad23635f5cd38e86127))
+* **player:** 再接続時に同じ登壇者へ登壇枠を引き継ぐ ([645e171](https://github.com/otusoa/web-comment-viewer/commit/645e171159319872100bf068b81dd6a848cb8d95))
+
 ## [1.9.1](https://github.com/otusoa/web-comment-viewer/compare/v1.9.0...v1.9.1) (2026-12-26)
 
 
