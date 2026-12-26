@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import IconSettings from '~icons/fluent/settings-24-regular'
 import { ref } from 'vue'
 import { cursorMode, qualities, surfaces } from '../composables/useCaptureSettings'
 import type { useScreenCapture } from '../composables/useScreenCapture'
@@ -35,7 +36,10 @@ function hideNextTime(event: Event) {
 </script>
 
 <template>
-  <XpButton v-if="showButton" icon="settings" :disabled="selecting" @click="edit">詳細設定</XpButton>
+  <XpButton v-if="showButton" :disabled="selecting" @click="edit">
+    <template #icon><IconSettings /></template>
+    詳細設定
+  </XpButton>
   <XpConfirmDialog v-if="editing" title="画面収録の詳細設定" confirm-label="保存" @confirm="save" @cancel="editing = false">
     <div class="field-row">
       <label for="surface">優先する共有先</label>

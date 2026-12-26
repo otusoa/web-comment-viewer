@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import IconKey from '~icons/fluent/key-24-regular'
+import IconWarning from '~icons/fluent/warning-24-regular'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import XpButton from './xp/XpButton.vue'
 import XpDialog from './xp/XpDialog.vue'
@@ -30,7 +32,7 @@ function submit() {
 
 <template>
   <XpDialog v-if="remaining && !acknowledged" title="警告" @close="acknowledged = true">
-    <p role="alert">PINの試行回数が上限に達しています。</p>
+    <p role="alert"><IconWarning class="ui-icon icon-heading icon-warning" aria-hidden="true" /> PINの試行回数が上限に達しています。</p>
     <p>あと{{ remaining }}秒で再試行できます。</p>
   </XpDialog>
   <XpDialog v-else :title="reauth ? '発表場への再入場' : '発表場への入場'" @close="emit('cancel')">
@@ -45,6 +47,7 @@ function submit() {
     <template #actions>
       <div class="window-actions">
         <XpButton type="submit" form="venue-entry" :disabled="busy || !ready || !valid || remaining > 0">
+          <template #icon><IconKey /></template>
           {{ busy ? '確認中…' : '入場する' }}
         </XpButton>
         <XpButton @click="emit('cancel')">キャンセル</XpButton>

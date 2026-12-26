@@ -1,4 +1,21 @@
 <script setup lang="ts">
+import IconDesktop from '~icons/fluent/desktop-24-regular'
+import IconComment from '~icons/fluent/comment-24-regular'
+import IconCopy from '~icons/fluent/copy-24-regular'
+import IconPlay from '~icons/fluent/play-24-regular'
+import IconStop from '~icons/fluent/stop-24-regular'
+import IconRefresh from '~icons/fluent/arrow-clockwise-24-regular'
+import IconKey from '~icons/fluent/key-24-regular'
+import IconDismiss from '~icons/fluent/dismiss-circle-24-regular'
+import IconUndo from '~icons/fluent/arrow-undo-24-regular'
+import IconDelete from '~icons/fluent/delete-24-regular'
+import IconSettings from '~icons/fluent/settings-24-regular'
+import IconMail from '~icons/fluent/mail-24-regular'
+import IconPeople from '~icons/fluent/people-24-regular'
+import IconShield from '~icons/fluent/shield-24-regular'
+import IconPerson from '~icons/fluent/person-24-regular'
+import IconPulse from '~icons/fluent/pulse-24-regular'
+import IconInfo from '~icons/fluent/info-24-regular'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { AdminPin, AdminStats, AdminVenue, UpdateVenueRequest } from 'shared'
 import XpButton from '../components/xp/XpButton.vue'
@@ -212,6 +229,14 @@ async function copyPin() {
 <template>
   <p class="identity">{{ stats.identity?.name }}（{{ roleLabel }}）</p>
   <XpTabs v-model="tab" :tabs="tabs" label="発表場の管理">
+    <template #icon-general><IconSettings /></template>
+    <template #icon-invite><IconMail /></template>
+    <template #icon-cohost><IconPeople /></template>
+    <template #icon-security><IconShield /></template>
+    <template #icon-operators><IconPeople /></template>
+    <template #icon-account><IconPerson /></template>
+    <template #icon-status><IconPulse /></template>
+    <template #icon-about><IconInfo /></template>
     <template #operators>
       <OperatorsPanel v-if="owner && tab === 'operators'" :request :run :locked />
     </template>
@@ -224,7 +249,8 @@ async function copyPin() {
         <p v-if="venue.openedAt">開始日時　{{ localTime(venue.openedAt) }}</p>
         <p v-else>開催を開始すると、新しいPINが発行されます。</p>
         <p>PIN認証　{{ venue.pinEnabled ? '有効' : '無効' }}</p>
-        <XpButton :disabled="locked || conflict" @click="toggle('isOpen')">
+        <XpButton :disabled="locked || conflict" :icon-tone="edited.isOpen !== venue.isOpen ? undefined : venue.isOpen ? 'danger' : 'success'" @click="toggle('isOpen')">
+          <template #icon><IconUndo v-if="edited.isOpen !== venue.isOpen" /><IconStop v-else-if="venue.isOpen" /><IconPlay v-else /></template>
           {{ edited.isOpen !== venue.isOpen ? '変更を戻す' : venue.isOpen ? '開催終了' : '開催開始' }}
         </XpButton>
         <span v-if="edited.isOpen !== venue.isOpen"> 適用後に{{ edited.isOpen ? '開催開始' : '開催終了' }}</span>
@@ -232,10 +258,11 @@ async function copyPin() {
       <XpGroupBox v-if="owner || !admin" legend="緊急操作">
         <p role="status">コメント受付　{{ connection !== '接続済み' ? '確認中' : !venue.isOpen ? '未開催' : venue.commentsPaused ? '停止中' : '受付中' }}</p>
         <div class="row">
-          <XpButton :disabled="!emergencyEnabled" @click="openEmergency(venue.commentsPaused ? 'resume' : 'pause')">
+          <XpButton :disabled="!emergencyEnabled" :icon-tone="venue.commentsPaused ? 'success' : 'danger'" @click="openEmergency(venue.commentsPaused ? 'resume' : 'pause')">
+            <template #icon><IconPlay v-if="venue.commentsPaused" /><IconStop v-else /></template>
             {{ venue.commentsPaused ? '投稿を再開' : '投稿を停止' }}
           </XpButton>
-          <XpButton :disabled="!emergencyEnabled" @click="openEmergency('clear')">弾幕を消去</XpButton>
+          <XpButton :disabled="!emergencyEnabled" icon-tone="danger" @click="openEmergency('clear')"><template #icon><IconDelete /></template>弾幕を消去</XpButton>
         </div>
       </XpGroupBox>
       <XpGroupBox legend="入場用PIN">
@@ -243,8 +270,8 @@ async function copyPin() {
           <div class="row">
             <output class="pin">{{ pin || '••••••' }}</output>
             <XpButton :disabled="busy" @click="run(showPin)">{{ pin ? '隠す' : '表示' }}</XpButton>
-            <XpButton :disabled="!pin || busy" @click="copyPin">コピー</XpButton>
-            <XpButton v-if="admin" :disabled="locked || conflict || !edited.isOpen" @click="pending = 'regenerate'">再生成</XpButton>
+            <XpButton :disabled="!pin || busy" @click="copyPin"><template #icon><IconCopy /></template>コピー</XpButton>
+            <XpButton v-if="admin" :disabled="locked || conflict || !edited.isOpen" @click="pending = 'regenerate'"><template #icon><IconKey /></template>再生成</XpButton>
           </div>
           <span role="status">{{ feedback }}</span>
         </template>
@@ -261,20 +288,14 @@ async function copyPin() {
       <XpGroupBox v-for="room in rooms" :key="room.path" :legend="`${room.role}用`">
         <div class="invite-row">
           <div class="destination">
-            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor"
-              stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
-              <g v-if="room.role === '登壇者'">
-                <rect x="2" y="3" width="20" height="14" rx="2" fill="#e4f2ff" />
-                <path d="M12 17v4M6 21h12M6 13l4-5 4 3 4-5" />
-              </g>
-              <path v-else fill="#e4f2ff" d="M4 4h16q2 0 2 2v10q0 2-2 2h-9l-6 4v-4H4q-2 0-2-2V6q0-2 2-2ZM6 9h12M6 13h8" />
-            </svg>
+            <IconDesktop v-if="room.role === '登壇者'" class="ui-icon icon-heading" aria-hidden="true" />
+            <IconComment v-else class="ui-icon icon-heading" aria-hidden="true" />
             <strong>{{ room.role === '登壇者' ? '画面共有' : 'コメント投稿' }}</strong>
           </div>
           <XpButton :disabled="locked" :aria-label="`${room.role}用のURLをコピー`"
-            @click="run(() => copyRoom(room, false))">URLをコピー</XpButton>
+            @click="run(() => copyRoom(room, false))"><template #icon><IconCopy /></template>URLをコピー</XpButton>
           <XpButton :disabled="locked || !venue.isOpen" :aria-label="`${room.role}用の招待文をコピー`"
-            @click="run(() => copyRoom(room, true))">招待文をコピー</XpButton>
+            @click="run(() => copyRoom(room, true))"><template #icon><IconCopy /></template>招待文をコピー</XpButton>
         </div>
         <div role="status" class="invite-result">{{ activeRoom?.path === room.path ? inviteFeedback : '' }}</div>
         <template v-if="manualCopy && activeRoom?.path === room.path">
@@ -306,8 +327,8 @@ async function copyPin() {
           <div class="row">
             <output class="pin">{{ pin || '••••••' }}</output>
             <XpButton :disabled="busy" @click="run(showPin)">{{ pin ? '隠す' : '表示' }}</XpButton>
-            <XpButton :disabled="!pin || busy" @click="copyPin">コピー</XpButton>
-            <XpButton :disabled="locked || conflict || !edited.isOpen" @click="pending = 'regenerate'">再生成</XpButton>
+            <XpButton :disabled="!pin || busy" @click="copyPin"><template #icon><IconCopy /></template>コピー</XpButton>
+            <XpButton :disabled="locked || conflict || !edited.isOpen" @click="pending = 'regenerate'"><template #icon><IconKey /></template>再生成</XpButton>
           </div>
           <span role="status">{{ feedback }}</span>
         </template>
@@ -317,12 +338,12 @@ async function copyPin() {
     <template #status>
       <div class="row">
         <span>WebSocket　{{ connection }}</span>
-        <XpButton :disabled="busy" @click="run(refresh)">更新</XpButton>
+        <XpButton :disabled="busy" @click="run(refresh)"><template #icon><IconRefresh /></template>更新</XpButton>
       </div>
       <XpGroupBox legend="登壇者">
         <div class="row">
           <strong>{{ labels[presenter.state] }}</strong>
-          <XpButton :disabled="busy || presenter.state === 'vacant'" @click="pending = 'kick'">強制退室</XpButton>
+          <XpButton :disabled="busy || presenter.state === 'vacant'" icon-tone="danger" @click="pending = 'kick'"><template #icon><IconDismiss /></template>強制退室</XpButton>
         </div>
         <template v-if="presenter.state !== 'vacant'">
           <div>入室日時　{{ localTime(presenter.joinedAt) }}</div>

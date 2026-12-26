@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import IconWarning from '~icons/fluent/warning-24-regular'
 import { computed, onMounted, ref } from 'vue'
 import type { useAdminStats } from '../composables/useAdminStats'
 import XpButton from '../components/xp/XpButton.vue'
@@ -80,14 +81,10 @@ onMounted(() => search(0))
     <SessionList :request :run :locked :username="sessionOwner.username" :user-id="sessionOwner.id" />
   </XpDialog>
   <XpConfirmDialog v-if="pending" :title="confirmations[pending.action][0]"
-    :confirm-label="confirmations[pending.action][1]" :confirm-disabled="!canConfirm"
-    @confirm="confirmChange" @cancel="pending = undefined">
+    :confirm-label="confirmations[pending.action][1]" :confirm-disabled="!canConfirm" @confirm="confirmChange"
+    @cancel="pending = undefined">
     <div class="notice">
-      <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
-        <path fill="#ffcf22" stroke="#382900" stroke-width="1.5" stroke-linejoin="round" d="M17 2 33 31H1Z"/>
-        <path fill="none" stroke="#fff6a0" stroke-width="2" d="M17 6 5 29H29"/>
-        <path fill="#181818" d="M15 11h4l-1 11h-2zm0 13h4v4h-4z"/>
-      </svg>
+      <IconWarning class="ui-icon icon-heading icon-warning" aria-hidden="true" />
       <div>
         <strong v-if="pending.target">{{ pending.target }}</strong>
         <p>{{ confirmations[pending.action][2] }}</p>
@@ -99,7 +96,8 @@ onMounted(() => search(0))
   <XpDialog v-if="issued" :title="issued.includes('/operator/reset#') ? 'パスワード再設定URL' : '運営者の招待URL'"
     @close="issued = ''">
     <p>このURLは一度しか表示されません。コピーして本人だけに共有してください。</p>
-    <input class="issued" readonly :value="issued" aria-label="発行したURL" @focus="($event.target as HTMLInputElement).select()">
+    <input class="issued" readonly :value="issued" aria-label="発行したURL"
+      @focus="($event.target as HTMLInputElement).select()">
     <p role="status">{{ feedback }}</p>
     <template #actions>
       <div class="window-actions">
@@ -113,7 +111,9 @@ onMounted(() => search(0))
     <form @submit.prevent="search(0)">
       <input v-model="query" type="search" maxlength="50" aria-label="ユーザー名・表示名" placeholder="ユーザー名・表示名">
       <select v-model="state" aria-label="アカウント状態">
-        <option value="all">全件</option><option value="active">有効</option><option value="banned">停止</option>
+        <option value="all">全件</option>
+        <option value="active">有効</option>
+        <option value="banned">停止</option>
       </select>
       <XpButton type="submit" :disabled="locked">検索・更新</XpButton>
     </form>
@@ -121,7 +121,9 @@ onMounted(() => search(0))
     <article v-for="person in data?.users" :key="person.id">
       <strong>{{ person.name }}（{{ person.username }}）</strong> {{ person.banned ? '停止中' : '有効' }}
       <div>登録　{{ date(person.createdAt) }}</div>
-      <XpButton :disabled="locked" @click="change(person.banned ? 'restore' : 'ban', person.id, person)">{{ person.banned ? '停止解除' : '停止' }}</XpButton>
+      <XpButton :disabled="locked" @click="change(person.banned ? 'restore' : 'ban', person.id, person)">{{
+        person.banned
+          ? '停止解除' : '停止' }}</XpButton>
       <XpButton :disabled="locked || person.banned" @click="change('reset', person.id, person)">再設定URL発行</XpButton>
       <XpButton :disabled="locked" @click="sessionOwner = person">セッション管理</XpButton>
       <XpButton :disabled="locked" @click="change('delete', person.id, person)">完全削除</XpButton>
@@ -138,23 +140,52 @@ onMounted(() => search(0))
       <select v-model="hours" aria-label="招待期限">
         <option v-for="(n, i) in [1, 6, 24, 72, 168]" :key="n" :value="n">{{ durations[i] }}</option>
       </select>
-      <XpButton :disabled="locked || (data?.invitations.filter(row => status(row) === '有効').length ?? 0) >= 10" @click="execute('invite')">招待URL発行</XpButton>
-      <XpButton :disabled="locked || !data?.invitations.some(row => status(row) === '有効')" @click="change('revokeAll')">すべて失効</XpButton>
+      <XpButton :disabled="locked || (data?.invitations.filter(row => status(row) === '有効').length ?? 0) >= 10"
+        @click="execute('invite')">招待URL発行</XpButton>
+      <XpButton :disabled="locked || !data?.invitations.some(row => status(row) === '有効')" @click="change('revokeAll')">
+        すべて失効</XpButton>
     </div>
     <p v-if="!data?.[key].length">発行履歴はありません。</p>
     <article v-for="row in data?.[key]" :key="row.id">
       <strong>{{ row.username }} {{ status(row) }}</strong>　発行 {{ date(row.createdAt) }} ～ {{ date(row.expiresAt) }}
       <XpButton v-if="status(row) === '有効'" :disabled="locked"
-        @click="pending = { action: row.userId ? 'cancel' : 'revoke', id: row.userId ?? row.id, target: (row.username ?? '招待URL') + '（' + date(row.createdAt) + ' 発行）' }">失効</XpButton>
+        @click="pending = { action: row.userId ? 'cancel' : 'revoke', id: row.userId ?? row.id, target: (row.username ?? '招待URL') + '（' + date(row.createdAt) + ' 発行）' }">
+        失効</XpButton>
     </article>
   </XpGroupBox>
 </template>
 
 <style scoped>
-article { border-top: 1px solid #bbb; padding: 6px 0; overflow-wrap: anywhere; }
-button, select { margin: 3px 4px 3px 0; }
-.notice { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start; overflow-wrap: anywhere; }
-.notice svg { filter: drop-shadow(1px 2px 1px #0005); }
-.notice p { margin: 4px 0 10px; }
-.issued { display: block; width: 100%; box-sizing: border-box; }
+article {
+  border-top: 1px solid #bbb;
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+
+button,
+select {
+  margin: 3px 4px 3px 0;
+}
+
+.notice {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 12px;
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+
+.notice svg {
+  filter: drop-shadow(1px 2px 1px #0005);
+}
+
+.notice p {
+  margin: 4px 0 10px;
+}
+
+.issued {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+}
 </style>

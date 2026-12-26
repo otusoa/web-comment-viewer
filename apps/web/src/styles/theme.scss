@@ -8,6 +8,14 @@
   --xp-accent: #0046d5;
   --xp-error: #ae1616;
   --xp-success: #176b21;
+  --xp-warning: #946200;
+  --xp-muted: #666666;
+  --xp-text: #222222;
+  --icon-inline: 16px;
+  --icon-control: 18px;
+  --icon-heading: 24px;
+  --icon-entry: 32px;
+  --icon-feedback: 48px;
   --xp-space: 1rem;
   --xp-window-width: 32rem;
 
@@ -90,7 +98,25 @@ legend {
 
 button:enabled {
   cursor: pointer;
+  color: var(--xp-text);
 }
+
+.ui-icon {
+  inline-size: var(--icon-size, var(--icon-inline));
+  block-size: var(--icon-size, var(--icon-inline));
+  flex: none;
+  vertical-align: middle;
+  color: var(--icon-color, var(--xp-accent));
+}
+
+.icon-control { --icon-size: var(--icon-control); }
+.icon-heading { --icon-size: var(--icon-heading); }
+.illustrated.icon-entry { --button-icon-size: var(--icon-entry); }
+.icon-feedback { --icon-size: var(--icon-feedback); }
+.icon-success { --icon-color: var(--xp-success); }
+.icon-danger { --icon-color: var(--xp-error); }
+.icon-warning { --icon-color: var(--xp-warning); }
+.icon-muted { --icon-color: var(--xp-muted); }
 
 .window-body textarea {
   resize: vertical;

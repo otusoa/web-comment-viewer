@@ -41,7 +41,12 @@ function navigate(event: KeyboardEvent, index: number) {
         type="button" role="tab" :aria-selected="tab === active"
         :aria-controls="`${prefix}-panel-${index}`" :tabindex="tab === active ? 0 : -1"
         @click="selected = tab.id" @keydown="navigate($event, index)"
-      >{{ tab.label }}</button>
+      >
+        <span v-if="$slots[`icon-${tab.id}`]" class="ui-icon icon-control tab-icon" aria-hidden="true">
+          <slot :name="`icon-${tab.id}`" />
+        </span>
+        {{ tab.label }}
+      </button>
     </menu>
     <section
       v-for="(tab, index) in tabs" :id="`${prefix}-panel-${index}`" :key="tab.id"
@@ -65,5 +70,10 @@ menu[role="tablist"] {
 [role="tabpanel"] {
   padding: var(--xp-space);
   overflow-wrap: anywhere;
+}
+.tab-icon {
+  display: inline-flex;
+  margin-inline-end: 0.15rem;
+  svg { width: 100%; height: 100%; }
 }
 </style>

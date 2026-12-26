@@ -12,3 +12,4 @@ apps/server/data/
 tools/danbench/reports/*
 tools/danbench/.bin/*
 *.log
+apps/web/test-results

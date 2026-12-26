@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import IconPersonKey from '~icons/fluent/person-key-24-regular'
+import IconSignIn from '~icons/fluent/arrow-enter-24-regular'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import XpButton from '../components/xp/XpButton.vue'
@@ -92,7 +94,7 @@ async function login() {
     <form @submit.prevent="login" :aria-busy="busy">
       <p v-if="expired" role="alert">ログインセッションが終了しました<br />引き続き管理画面を利用するには、再度ログインしてください。</p>
       <div class="banner">
-        <span class="withicons-suite--user-key"></span>
+        <IconPersonKey class="ui-icon icon-heading" aria-hidden="true" />
         <div><strong>発表場の管理</strong><br />ログイン方法を選んでください。</div>
       </div>
       <div class="row">
@@ -109,6 +111,7 @@ async function login() {
       <p v-if="error" role="alert">{{ error }}</p>
       <div class="window-actions">
         <XpButton type="submit" :disabled="busy || token === null || !ready">
+          <template #icon><IconSignIn /></template>
           {{ busy ? 'ログイン中…' : 'ログイン' }}
         </XpButton>
         <XpButton :disabled="busy" @click="router.replace('/')">キャンセル</XpButton>

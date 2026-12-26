@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import IconDesktop from '~icons/fluent/desktop-24-regular'
+import IconComment from '~icons/fluent/comment-24-regular'
+import IconCheck from '~icons/fluent/checkmark-circle-24-regular'
+import IconRefresh from '~icons/fluent/arrow-clockwise-24-regular'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import XpButton from '../components/xp/XpButton.vue'
@@ -105,11 +109,13 @@ function continueInBrowser() {
       </div>
       <XpGroupBox legend="参加方法を選んでください">
         <div class="choice">
-          <XpButton :disabled="!isOpen" @click="requestPresenterEntry">登壇者</XpButton>
+          <XpButton class="icon-entry" :disabled="!isOpen" @click="requestPresenterEntry">
+            <template #icon><IconDesktop /></template>登壇者</XpButton>
           <span>画面を共有してコメントを表示します。</span>
         </div>
         <div class="choice">
-          <XpButton :disabled="!isOpen" @click="router.push('/rooms/1/post')">コメント場</XpButton>
+          <XpButton class="icon-entry" :disabled="!isOpen" @click="router.push('/rooms/1/post')">
+            <template #icon><IconComment /></template>コメント場</XpButton>
           <span>発表を見ながらコメントを送ります。</span>
         </div>
       </XpGroupBox>
@@ -117,7 +123,11 @@ function continueInBrowser() {
         <RouterLink to="/capture-test">登壇の練習・画面収録の動作確認</RouterLink><br>入室せずにテストコメントを流せます。
       </p>
       <template #status>
-        <XpStatusBar>{{ statusText }}</XpStatusBar>
+        <XpStatusBar>
+          <IconCheck v-if="isOpen" class="ui-icon icon-success" aria-hidden="true" />
+          <IconRefresh v-else-if="reconnecting" class="ui-icon icon-warning" aria-hidden="true" />
+          {{ statusText }}
+        </XpStatusBar>
       </template>
     </XpWindow>
     <XpConfirmDialog v-if="showEntryConfirm" title="発表者入室の確認" confirm-label="入室する" @confirm="enterPlayer"
@@ -150,6 +160,7 @@ function continueInBrowser() {
     </XpDialog>
     <XpDialog v-if="showInstallationComplete" title="アプリをインストールしました"
       @close="showInstallationComplete = false">
+      <IconCheck class="ui-icon icon-feedback icon-success" aria-hidden="true" />
       <p>インストールが完了しました。登壇するには、このブラウザーのページではなく、Dockなどに追加された「LTだんまくん」のアプリを起動してください。</p>
       <p>アプリを起動した後、その画面から登壇者として入室してください。このブラウザーから自動で登壇者画面へ移動することはありません。</p>
       <p>通常のブラウザーからの登壇も引き続き利用できます。</p>

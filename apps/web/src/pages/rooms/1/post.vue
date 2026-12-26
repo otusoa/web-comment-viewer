@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import IconSend from '~icons/fluent/send-24-regular'
+import IconWarning from '~icons/fluent/warning-24-regular'
+import IconCheck from '~icons/fluent/checkmark-circle-24-regular'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useTimeoutFn } from '@vueuse/core'
 import { commentAvailability, postComment } from '../../../emergency'
@@ -99,6 +102,7 @@ async function submit(preset?: typeof presets[number]) {
           :aria-invalid="Boolean(validationError)" :disabled="availability.paused" :readonly="sending" @input="clearFeedback" />
         <div class="window-actions">
           <XpButton type="submit" :disabled="sendDisabled || !text || Boolean(validationError)">
+            <template #icon><IconSend /></template>
             送信
           </XpButton>
         </div>
@@ -113,6 +117,8 @@ async function submit(preset?: typeof presets[number]) {
         <XpStatusBar>
           <span id="feedback" role="status"
             :class="{ invalid: error || (!sending && !sent && validationError), success: sent }">
+            <IconCheck v-if="sent && !sending && !error" class="ui-icon icon-success" aria-hidden="true" />
+            <IconWarning v-else-if="!sending && (error || validationError)" class="ui-icon icon-danger" aria-hidden="true" />
             {{ sending ? '送信中…' : error || (sent ? '送信完了！' : validationError) }}
           </span>
           <template #detail>

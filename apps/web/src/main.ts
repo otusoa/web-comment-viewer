@@ -5,7 +5,6 @@ import { createRouter, createWebHistory } from 'vue-router'
 import App from './App.vue'
 import { routes, handleHotUpdate } from 'vue-router/auto-routes'
 import './styles/theme.scss'
-import './styles/icons.scss'
 
 // ルーターの履歴や遷移先に招待・再設定トークンを残さない。
 let operatorToken: string | null = null

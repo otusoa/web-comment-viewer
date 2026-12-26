@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import IconCheck from '~icons/fluent/checkmark-circle-24-regular'
 import { useTurnstile } from '../composables/useTurnstile'
 import XpStatusBar from './xp/XpStatusBar.vue'
 import XpButton from './xp/XpButton.vue'
@@ -12,9 +13,8 @@ const { element, message, failed, checking, retry } = useTurnstile(props.action,
   <div ref="element" />
   <XpStatusBar v-if="message">
     <div>
-      <span v-if="message === 'セキュリティチェックが完了しました。'" role="status"> <span
-          class="withicons-suite--circle-check-big"></span>
-      </span>
+      <IconCheck v-if="message === 'セキュリティチェックが完了しました。'"
+        class="ui-icon icon-success" aria-hidden="true" />
       <div class="status-content">
         <span role="status">{{ message }}</span>
         <div v-if="checking">
