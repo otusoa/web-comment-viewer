@@ -1,14 +1,24 @@
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
 export type UserRole = 'admin' | 'operator' | 'cohost' | 'guest' | 'conflict' | 'loading'
 
 const role = ref<UserRole>('loading')
-let initialized = false
+let activeRequest: AbortController | undefined
 
-async function fetchUserRole(signal?: AbortSignal) {
+export function setUserRole(next: UserRole) {
+  activeRequest?.abort()
+  role.value = next
+}
+
+async function refreshUserRole() {
+  activeRequest?.abort()
+  const controller = new AbortController()
+  activeRequest = controller
+  const { signal } = controller
   try {
     const response = await fetch('/api/admin/stats', { signal, cache: 'no-store' })
+    if (signal.aborted) return
     if (response.status === 401) {
       role.value = 'guest'
       return
@@ -22,28 +32,34 @@ async function fetchUserRole(signal?: AbortSignal) {
       return
     }
     const data = await response.json() as { role?: 'admin' | 'operator' | 'cohost' }
+    if (signal.aborted) return
     role.value = data.role === 'admin' || data.role === 'operator' || data.role === 'cohost' ? data.role : 'guest'
-  } catch (cause) {
-    if (cause instanceof DOMException && cause.name === 'AbortError') return
-    role.value = 'guest'
+  } catch {
+    if (!signal.aborted) role.value = 'guest'
+  } finally {
+    if (activeRequest === controller) activeRequest = undefined
   }
 }
 
 export function useUserRole() {
   const route = useRoute()
 
-  if (!initialized) {
-    initialized = true
-    watch(
-      () => route.path,
-      (_path, _prev, onCleanup) => {
-        const controller = new AbortController()
-        onCleanup(() => controller.abort())
-        void fetchUserRole(controller.signal)
-      },
-      { immediate: true },
-    )
+  function checkRole() {
+    // 管理画面では AdminView の認証確認結果を使う。
+    if (route.name === '/admin/' || route.name === '/admin/login') {
+      activeRequest?.abort()
+      return
+    }
+    void refreshUserRole()
   }
+
+  function onVisibilityChange() {
+    if (document.visibilityState === 'visible') checkRole()
+  }
+
+  watch(() => route.path, checkRole, { immediate: true })
+  onMounted(() => document.addEventListener('visibilitychange', onVisibilityChange))
+  onUnmounted(() => document.removeEventListener('visibilitychange', onVisibilityChange))
 
   const roleLabel = computed(() => {
     switch (role.value) {
@@ -65,6 +81,5 @@ export function useUserRole() {
   return {
     role,
     roleLabel,
-    refreshRole: () => fetchUserRole(),
   }
 }
