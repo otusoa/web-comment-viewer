@@ -57,7 +57,8 @@ export function createVenueSessions(db: ReturnType<typeof openDatabase>) {
 
   // SQL だけを再利用し、開催状態・入場権限・有効期限は毎回確認する。
   const lookup = db.select({ method: venueSession.method, sourceId: venueSession.sourceId,
-    sourceUser: venueSession.sourceUser, id: venueSession.id, expiresAt: venueSession.expiresAt })
+    sourceUser: venueSession.sourceUser, id: venueSession.id, expiresAt: venueSession.expiresAt,
+    commentsPaused: venue.commentsPaused })
     .from(venueSession)
     .innerJoin(venue, eq(venue.id, venueSession.venueId))
     .where(and(
@@ -71,11 +72,11 @@ export function createVenueSessions(db: ReturnType<typeof openDatabase>) {
     if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return null
     const row = lookup.get({ hash: tokenHash(token), now: Date.now() })
     if (!row) return null
-    const { method, sourceId, sourceUser, id, expiresAt } = row
-    if (!sourceId) return method === 'pin' || method === 'disabled' ? { id, expiresAt } : null
+    const { method, sourceId, sourceUser, id, expiresAt, commentsPaused } = row
+    if (!sourceId) return method === 'pin' || method === 'disabled' ? { id, expiresAt, commentsPaused } : null
     const expiry = sourceExpiry(method, sourceId, sourceUser)
     if (!expiry) return null
-    return { id, expiresAt: new Date(Math.min(expiry, expiresAt.getTime())), sourceId, method, sourceUser }
+    return { id, expiresAt: new Date(Math.min(expiry, expiresAt.getTime())), sourceId, method, sourceUser, commentsPaused }
   }
 
   return { issue, find, sourceExpiry }

@@ -31,7 +31,7 @@ export function useVenueStatus() {
       // 遅れて届いた HTTP 応答で最新の配信内容を上書きしない。
       controller?.abort()
       reconnecting.value = false
-      status.value = { isOpen: data.isOpen, pinEnabled: data.pinEnabled }
+      status.value = { isOpen: data.isOpen, pinEnabled: data.pinEnabled, commentsPaused: data.commentsPaused }
     }
     socket.onclose = () => {
       if (!reconnecting.value) status.value = undefined

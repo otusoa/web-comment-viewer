@@ -7,9 +7,14 @@ import XpStatusBar from '../../../components/xp/XpStatusBar.vue'
 import XpTextBox from '../../../components/xp/XpTextBox.vue'
 import XpWindow from '../../../components/xp/XpWindow.vue'
 import { useParticipantSocket } from '../../../composables/useParticipantSocket'
+import { useUserRole } from '../../../composables/useUserRole'
 
 const emit = defineEmits<{ reauth: []; closed: [] }>()
-useParticipantSocket(() => emit('reauth'), () => emit('closed'))
+const { status } = useParticipantSocket(() => emit('reauth'), () => emit('closed'))
+const { role } = useUserRole()
+const canPostWhenPaused = computed(() => role.value === 'admin' || role.value === 'cohost')
+const pausedMessage = '現在、コメント投稿が一時停止されています'
+const paused = computed(() => status.value?.commentsPaused === true && !canPostWhenPaused.value)
 
 const maxLength = 25
 const presets = [
@@ -21,7 +26,7 @@ const sending = ref(false)
 const { isPending: coolingDown, start: startCooldown } = useTimeoutFn(
   () => undefined, 1000, { immediate: false },
 )
-const sendDisabled = computed(() => sending.value || coolingDown.value)
+const sendDisabled = computed(() => !status.value?.isOpen || paused.value || sending.value || coolingDown.value)
 const error = ref('')
 const sent = ref(false)
 const length = computed(() => Array.from(text.value).length)
@@ -66,6 +71,9 @@ async function submit(preset?: typeof presets[number]) {
     } else if (response.status === 429) {
       startCooldown()
       error.value = '1秒待ってから再度送信してください。'
+    } else if (response.status === 409 && (await response.json()).data?.code === 'COMMENTS_PAUSED') {
+      // 停止表示は WebSocket の開催状態に従い、遅れて届く応答で受付状態を戻さない。
+      return
     } else if (!response.ok) {
       error.value = '送信できませんでした。時間をおいて再度お試しください。'
     } else {
@@ -89,9 +97,12 @@ async function submit(preset?: typeof presets[number]) {
   <main class="desktop">
     <XpWindow title="コメント投稿" closable @close="$router.push('/')">
       <XpButton @click="$router.push('/')">トップに戻る</XpButton>
+      <p v-if="!status" role="status">コメント受付状態を確認しています…</p>
+      <p v-else-if="status.commentsPaused" role="status">{{ canPostWhenPaused
+        ? '一般参加者のコメント投稿は停止されています。運営権限により投稿できます' : pausedMessage }}</p>
       <form @submit.prevent="submit()">
         <XpTextBox v-model="text" label="コメント" multiline rows="4" required aria-describedby="count feedback"
-          :aria-invalid="Boolean(validationError)" :readonly="sending" @input="clearFeedback" />
+          :aria-invalid="Boolean(validationError)" :disabled="paused" :readonly="sending" @input="clearFeedback" />
         <div class="window-actions">
           <XpButton type="submit" :disabled="sendDisabled || !text || Boolean(validationError)">
             送信

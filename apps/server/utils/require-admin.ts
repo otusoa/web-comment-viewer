@@ -56,6 +56,12 @@ export async function requireAccount(event: H3Event) {
   return event.context.identity!
 }
 
+export async function requireEmergencyOperator(event: H3Event) {
+  const role = await requireOperator(event)
+  if (role === 'operator') throw new HTTPError({ status: 403 })
+  return role
+}
+
 export async function requireAdmin(event: H3Event) {
   if (await requireOperator(event) !== 'admin') throw new HTTPError({ status: 403 })
 }

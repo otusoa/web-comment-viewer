@@ -3,13 +3,17 @@ import type { Comment, SocketMessage, VenueNotice } from 'shared'
 
 const resumeKey = 'cp-lt.presenter'
 type Accepted = Extract<SocketMessage, { type: 'player.accepted' }>
+type VenueUpdate = Extract<SocketMessage, { type: 'venue.updated' }>
+type Clear = Extract<SocketMessage, { type: 'comments.cleared' }>
 
-function parseMessage(data: unknown): Comment | Accepted | { type: 'player.kicked' | VenueNotice['type'] } | undefined {
+function parseMessage(data: unknown): Comment | Accepted | VenueUpdate | Clear | { type: 'player.kicked' | VenueNotice['type'] } | undefined {
   if (typeof data !== 'string') return
   try {
     const message = JSON.parse(data)
     if (message?.type === 'player.accepted' && typeof message.token === 'string') return message
     if (message?.type === 'player.kicked') return { type: 'player.kicked' }
+    if (message?.type === 'comments.cleared') return { type: 'comments.cleared' }
+    if (message?.type === 'venue.updated' && typeof message.commentsPaused === 'boolean') return message
     if (message?.type === 'venue.closed' || message?.type === 'venue.reauth') return { type: message.type }
     if (message?.type !== 'comment.created') return
     const comment = message.comment
@@ -23,9 +27,10 @@ function parseMessage(data: unknown): Comment | Accepted | { type: 'player.kicke
   }
 }
 
-export function useCommentSocket(onComment: (comment: Comment) => void) {
+export function useCommentSocket(onComment: (comment: Comment) => void, clearComments: () => void) {
   const status = ref('接続中')
   const admitted = ref(false)
+  const commentsPaused = ref<boolean>()
   let socket: WebSocket | undefined
   let retryTimer: number | undefined
   let nextToken: string | undefined
@@ -60,10 +65,16 @@ export function useCommentSocket(onComment: (comment: Comment) => void) {
       if ('id' in message) {
         if (admitted.value) onComment(message)
       } else if (message.type === 'player.accepted') {
+        clearComments()
         sessionStorage.setItem(resumeKey, message.token)
         nextToken = undefined
         admitted.value = true
+        commentsPaused.value = message.commentsPaused
         status.value = '接続済み'
+      } else if (message.type === 'venue.updated') {
+        commentsPaused.value = message.commentsPaused
+      } else if (message.type === 'comments.cleared') {
+        clearComments()
       } else {
         disconnect()
         status.value = message.type === 'player.kicked' ? '強制退室'
@@ -72,6 +83,7 @@ export function useCommentSocket(onComment: (comment: Comment) => void) {
     }
     socket.onclose = async (event) => {
       socket = undefined
+      commentsPaused.value = undefined
       const terminal: Record<number, string> = {
         4001: '入室不可', 4003: '再入場が必要', 4004: '開催終了',
         4005: '強制退室', 4006: '復帰期限切れ', 4007: '別の接続に引き継がれました',
@@ -104,6 +116,7 @@ export function useCommentSocket(onComment: (comment: Comment) => void) {
     sessionStorage.removeItem(resumeKey)
     nextToken = undefined
     admitted.value = false
+    commentsPaused.value = undefined
     window.clearTimeout(retryTimer)
     retryTimer = undefined
     if (!socket) return
@@ -149,5 +162,5 @@ export function useCommentSocket(onComment: (comment: Comment) => void) {
     leave()
   })
 
-  return { status, admitted }
+  return { status, admitted, commentsPaused }
 }

@@ -145,10 +145,19 @@ export function broadcastComment(comment: Comment) {
   }
 }
 
-export function broadcastVenueState({ isOpen, pinEnabled }: AdminVenue) {
-  for (const channel of ['public', 'admin', 'operator', 'cohost'] as const) {
+export function broadcastCommentsClear() {
+  for (const peer of channels.presenter.keys()) sendToPeer('presenter', peer, { type: 'comments.cleared' })
+}
+
+export function venueStateMessage({ isOpen, pinEnabled, commentsPaused }: AdminVenue): SocketMessage {
+  return { type: 'venue.updated', isOpen, pinEnabled, commentsPaused }
+}
+
+export function broadcastVenueState(venue: AdminVenue) {
+  const message = venueStateMessage(venue)
+  for (const channel of ['public', 'participant', 'presenter', 'admin', 'operator', 'cohost'] as const) {
     for (const peer of channels[channel].keys()) {
-      sendToPeer(channel, peer, { type: 'venue.updated', isOpen, pinEnabled })
+      sendToPeer(channel, peer, message)
     }
   }
 }

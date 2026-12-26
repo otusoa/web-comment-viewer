@@ -13,6 +13,8 @@ export interface HealthResponse {
 export interface AdminVenue {
   isOpen: boolean
   pinEnabled: boolean
+  commentsPaused: boolean
+  accessVersion: number
   openedAt: string | null
   revision: number
 }
@@ -31,7 +33,7 @@ export type VenueEntryResult =
   | { code: 'PIN_INVALID'; remaining: number }
   | { code: 'PIN_BLOCKED'; retryAfter: number }
 
-export type VenueStatus = Pick<AdminVenue, 'isOpen' | 'pinEnabled'>
+export type VenueStatus = Pick<AdminVenue, 'isOpen' | 'pinEnabled' | 'commentsPaused'>
 
 export interface VenueSessionStatus extends VenueStatus {
   requiresPin: boolean
@@ -74,5 +76,6 @@ export type SocketMessage =
   | VenueNotice
   | ({ type: 'venue.updated' } & VenueStatus)
   | { type: 'comment.created'; comment: Comment }
-  | { type: 'player.accepted'; token: string }
+  | { type: 'comments.cleared' }
+  | { type: 'player.accepted'; token: string; commentsPaused: boolean }
   | { type: 'player.kicked' }

@@ -14,6 +14,7 @@ export const venue = sqliteTable('venue', {
   id: text().primaryKey().default('1'),
   isOpen: integer({ mode: 'boolean' }).notNull().default(false),
   pinEnabled: integer({ mode: 'boolean' }).notNull().default(true),
+  commentsPaused: integer({ mode: 'boolean' }).notNull().default(false),
   encryptedPin: text(),
   encryptedCoHostPin: text(),
   // 専用PINが存在し期限がnullなら、現在の開催終了時に失効する。

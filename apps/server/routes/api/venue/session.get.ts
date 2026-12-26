@@ -6,15 +6,23 @@ import { getOperatorSession } from '../../../utils/require-admin'
 
 export default defineHandler(async (event): Promise<VenueSessionStatus> => {
   event.res.headers.set('cache-control', 'no-store')
-  const { isOpen, pinEnabled } = event.context.venue.settings()
-  const session = getVenueSession(event)
-  const requiresPin = isOpen && !session && pinEnabled && !(await getOperatorSession(event))
+  let state = event.context.venue.settings()
+  let session = getVenueSession(event)
+  let requiresPin = state.isOpen && !session && state.pinEnabled
+  if (requiresPin) {
+    const operator = await getOperatorSession(event)
+    state = event.context.venue.settings()
+    session = getVenueSession(event)
+    requiresPin = state.isOpen && !session && state.pinEnabled && !operator
+  }
   const browser = getCookie(event, 'cp_lt_browser')
   const check = requiresPin && browser
     ? event.context.venue.verifyPin(getRateLimitKey(event, browser))
     : undefined
+  const { isOpen, pinEnabled, commentsPaused } = state
   return {
-    isOpen, pinEnabled, requiresPin, admitted: !!session, expiresAt: session?.expiresAt.toISOString() ?? null,
+    isOpen, pinEnabled, commentsPaused,
+    requiresPin, admitted: !!session, expiresAt: session?.expiresAt.toISOString() ?? null,
     retryAfter: check?.code === 'PIN_BLOCKED' ? check.retryAfter : undefined,
   }
 })

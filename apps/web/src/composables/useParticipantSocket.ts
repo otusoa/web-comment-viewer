@@ -1,7 +1,8 @@
-import { onBeforeUnmount, onMounted } from 'vue'
-import type { SocketMessage, VenueSessionStatus } from 'shared'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import type { SocketMessage, VenueSessionStatus, VenueStatus } from 'shared'
 
 export function useParticipantSocket(reauth: () => void, closed: () => void) {
+  const status = ref<VenueStatus>()
   let socket: WebSocket | undefined
   let timer: number | undefined
 
@@ -9,6 +10,7 @@ export function useParticipantSocket(reauth: () => void, closed: () => void) {
     window.clearTimeout(timer)
     socket?.close()
     socket = undefined
+    status.value = undefined
   }
 
   function finish(notify: () => void) {
@@ -25,9 +27,11 @@ export function useParticipantSocket(reauth: () => void, closed: () => void) {
       const message: SocketMessage = JSON.parse(event.data)
       if (message.type === 'venue.closed') finish(closed)
       if (message.type === 'venue.reauth') finish(reauth)
+      if (message.type === 'venue.updated') status.value = message
     }
     current.onclose = async event => {
       if (socket !== current) return
+      status.value = undefined
       if (event.code === 4004) return finish(closed)
       if (event.code === 4003) return finish(reauth)
       timer = window.setTimeout(connect, 3000)
@@ -54,4 +58,5 @@ export function useParticipantSocket(reauth: () => void, closed: () => void) {
     window.removeEventListener('pageshow', restore)
     stop()
   })
+  return { status }
 }

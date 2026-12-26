@@ -50,15 +50,19 @@ function displayComment(comment: Comment) {
   comments.value.push(comment)
   if (pip.value && stream.value) pipComments.value.push(comment)
 }
+function clearDanmaku() {
+  comments.value = []
+  pipComments.value = []
+}
 let sampleId = 0
 function practiceComment(text: string) {
   displayComment({ id: String(++sampleId), text, createdAt: new Date().toISOString() })
 }
 
 // 練習では入退室や再接続のイベントも登録しない。
-const { status: connectionStatus, admitted } = practice
-  ? { status: ref('練習中'), admitted: ref(true) }
-  : useCommentSocket(displayComment)
+const { status: connectionStatus, admitted, commentsPaused } = practice
+  ? { status: ref('練習中'), admitted: ref(true), commentsPaused: ref(false) }
+  : useCommentSocket(displayComment, clearDanmaku)
 const deniedReason = computed(() => {
   if (connectionStatus.value === '入室不可') return 'ほかの人が入室中です！'
   if (connectionStatus.value === '復帰期限切れ') return '登壇枠の復帰期限が切れました。もう一度入室してください。'
@@ -375,7 +379,7 @@ function endPresentation() {
   closePip()
   finishExit(false)
   stopCapture()
-  comments.value = []
+  clearDanmaku()
   if (player.value && document.fullscreenElement === player.value) {
     void document.exitFullscreen().catch(() => {
       // 画面の破棄時にブラウザ側ですでに解除された場合は何もしない。
@@ -435,7 +439,7 @@ function removeComment(id: string) {
       <small v-if="pip">小窓が映り込む場合は、別のモニターに移動してください。</small>
     </section>
     <Teleport v-if="pip" :to="pip.document.body">
-      <div class="pip-label" :class="{ preparing: guided }">確認用の小窓｜共有しない</div>
+      <div class="pip-label" :class="{ preparing: guided }">確認用の小窓｜共有しない<span v-if="commentsPaused">｜コメント投稿停止中</span></div>
       <div v-if="!stream" class="player pip">
         <p class="pip-notice"><strong>これは「だんまくん」の小窓です</strong><br>共有する画面を選ぶと、ここに映像とコメントが表示されます。</p>
       </div>
@@ -483,6 +487,7 @@ function removeComment(id: string) {
           :title="fullscreen ? '全画面を終了' : '全画面'" @click="toggleFullscreen" />
         <small v-if="!minimized" class="exit">退出する→</small>
       </template>
+      <p v-if="commentsPaused && !stream && step !== 'output'" role="status">現在、コメント投稿が一時停止されています</p>
       <p v-if="captureWarning" role="alert">{{ captureWarning }}</p>
       <div v-if="guided" class="guide">
         <div class="step-track" aria-label="登壇準備の進捗">

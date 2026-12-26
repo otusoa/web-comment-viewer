@@ -1,0 +1,1 @@
+ALTER TABLE `venue` ADD `commentsPaused` integer DEFAULT false NOT NULL;

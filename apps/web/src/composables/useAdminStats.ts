@@ -20,7 +20,7 @@ export function useAdminStats(initial: AdminStats, expired: () => void) {
 
   async function request<T>(path: string, body?: object): Promise<T> {
     const response = await fetch('/api/admin/' + path, {
-      method: body ? path === 'venue' ? 'PATCH' : 'POST' : 'GET',
+      method: body ? path === 'venue' || path === 'comments' ? 'PATCH' : 'POST' : 'GET',
       headers: body ? { 'Content-Type': 'application/json' } : {},
       body: JSON.stringify(body),
       signal: controller.signal,
@@ -56,12 +56,14 @@ export function useAdminStats(initial: AdminStats, expired: () => void) {
     const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
     socket = new WebSocket(`${protocol}//${location.host}/ws/admin`)
     socket.onopen = () => {
-      connection.value = '接続済み'
       void refresh().catch(() => {})
     }
     socket.onmessage = event => {
       const message: SocketMessage = JSON.parse(event.data)
-      if (message.type === 'admin.stats') receive(message.stats)
+      if (message.type === 'admin.stats') {
+        receive(message.stats)
+        connection.value = '接続済み'
+      }
     }
     socket.onclose = event => {
       if (controller.signal.aborted) return
