@@ -84,7 +84,7 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
     return cookieOf(response, 'cp_lt_login=')
   }
 
-  async function request(path: string, cookie = '', body?: object, status = 200, token?: string) {
+  async function request(path: string, cookie = '', body?: object, status = 200, token?: string, clientIp?: string) {
     const action = path === '/api/auth/sign-in/username' ? 'admin_login'
       : path === '/api/cohost/login' ? 'cohost_login'
       : path === '/api/operator/link' && body && 'kind' in body ? 'operator_' + body.kind
@@ -93,6 +93,10 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
       cookie = [cookie, await prepareLogin()].filter(Boolean).join('; ')
     }
     const headers = new Headers({ origin, cookie, 'content-type': 'application/json' })
+    if (clientIp) {
+      headers.set('x-origin-secret', 'test-origin')
+      headers.set('cf-connecting-ip', clientIp)
+    }
     if (enabled && action && token !== '') headers.set('x-turnstile-token', token ?? action)
     const response = await fetch(origin + path, {
       method: body ? (path === '/api/admin/venue' ? 'PATCH' : 'POST') : 'GET',
@@ -366,9 +370,9 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   await request(operators, admin, { action: 'invite' }, 409)
   await request(operators, admin, { action: 'revoke' })
   await request(link, '', { token: invites[0], kind: 'register', check: true }, 410)
-  const operatorLogin = async (value: string) => cookieOf(await request(loginPath, '', {
+  const operatorLogin = async (value: string, clientIp?: string) => cookieOf(await request(loginPath, '', {
     username: 'example', password: value,
-  }), 'better-auth.session_token=')
+  }, 200, undefined, clientIp), 'better-auth.session_token=')
   const otherSession = await operatorLogin(password)
   const op = await operatorLogin(password)
   const opStats = await (await request(stats, op)).json() as AdminStats
@@ -421,14 +425,34 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   await request(link, '', { token: stale, kind: 'reset', check: true }, 410)
   await request(link, '', { token: fresh, kind: 'reset', check: false, password, confirm: password })
   await request(stats, restored, undefined, 401)
-  const finalSession = await operatorLogin(password)
-  const finalRows = await (await request(sessions, admin, { action: 'list', userId: id })).json() as SessionItem[]
-  const finalSocket = connect(finalSession)
-  await waitFor(finalSocket, 'message')
-  const finalClosed = waitFor(finalSocket, 'close')
-  await request(sessions, admin, { action: 'revoke', userId: id, id: finalRows[0].id })
-  assert.equal((await finalClosed).code, 4003)
-  await request(stats, finalSession, undefined, 401)
+  async function connectOperator(clientIp: string) {
+    const cookie = await operatorLogin(password, clientIp)
+    const rows = await (await request(sessions, cookie, { action: 'list' })).json() as SessionItem[]
+    const entry = cookieOf(await request(enter, cookie, {}), 'cp_lt_venue=')
+    const management = connect(cookie)
+    const participant = new WebSocket(origin.replace('http:', 'ws:') + '/ws/participant', {
+      headers: { origin, cookie: entry },
+    })
+    t.onTestFinished(() => { management.close(); participant.close() })
+    await Promise.all([waitFor(management, 'message'), waitFor(participant, 'open')])
+    return { cookie, entry, management, participant, sessionId: rows[0].id }
+  }
+  const a = await connectOperator('192.0.2.21')
+  const b = await connectOperator('192.0.2.22')
+  const c = await connectOperator('192.0.2.23')
+  const disconnectedSockets = Promise.all([waitFor(b.management, 'close'), waitFor(b.participant, 'close')])
+  await request(sessions, admin, { action: 'revoke', userId: id, id: b.sessionId })
+  assert.deepEqual((await disconnectedSockets).map(event => event.code), [4003, 4003])
+  await request(stats, b.cookie, undefined, 401)
+  await request(comments, b.entry, undefined, 403)
+  for (const survivor of [a, c]) {
+    await request(stats, survivor.cookie)
+    await request(comments, survivor.entry)
+    assert.equal(survivor.management.readyState, WebSocket.OPEN)
+    assert.equal(survivor.participant.readyState, WebSocket.OPEN)
+    survivor.management.close()
+    survivor.participant.close()
+  }
   await request(stats, admin)
   await request(operators, admin, { action: 'delete', id, username: 'other' }, 400)
   await request(operators, admin, { action: 'delete', id, username: 'Example' })

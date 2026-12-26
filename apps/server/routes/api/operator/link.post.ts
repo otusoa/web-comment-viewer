@@ -44,6 +44,6 @@ export default defineHandler(async event => {
   const auth = (await event.context.auth)!
   const password = await (await auth.$context).password.hash(input.data)
   const id = consume(db, hash, password, profile?.data)
-  if (id) disconnectSessions(id)
+  if (id) disconnectSessions(id, { type: 'all' })
   return { ok: true }
 })

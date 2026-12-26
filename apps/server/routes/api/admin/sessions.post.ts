@@ -25,7 +25,7 @@ export default defineHandler(async event => {
     if (input.id === sourceId) throw new HTTPError({ status: 403 })
     const result = db.delete(session).where(and(eq(session.userId, userId), eq(session.id, input.id))).run()
     if (!result.changes) throw new HTTPError({ status: 404 })
-    disconnectSessions(userId, undefined, input.id)
+    disconnectSessions(userId, { type: 'single', id: input.id })
     return { ok: true }
   }
   const auth = (await event.context.auth)!

@@ -35,6 +35,6 @@ export default defineHandler(async event => {
     if (credential()?.password !== hash || sourceId !== event.context.sourceId) throw new HTTPError({ status: 409 })
     db.transaction(tx => changePassword(tx, id, next, sourceId))
   }
-  disconnectSessions(id, sourceId)
+  disconnectSessions(id, { type: 'others', keep: sourceId! })
   return { ok: true }
 })

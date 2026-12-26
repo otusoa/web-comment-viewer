@@ -64,6 +64,6 @@ export default defineHandler(async event => {
       tx.delete(session).where(eq(session.userId, id)).run()
     })
   }
-  disconnectSessions(id)
+  disconnectSessions(id, { type: 'all' })
   return { ok: true }
 })

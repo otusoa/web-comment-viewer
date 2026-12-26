@@ -8,6 +8,21 @@ type Row = { id: string; current: boolean; os?: string; browser?: string; device
 const props = defineProps<{ request: Stats['request']; run: Stats['run']; locked: boolean; username: string; userId?: string }>()
 const rows = ref<Row[]>()
 const pending = ref<Row | 'all'>()
+const error = ref('')
+const devices: Readonly<Record<string, string | undefined>> = {
+  desktop: 'パソコン', mobile: 'スマートフォン', tablet: 'タブレット', tv: 'テレビ',
+}
+function runSessionAction(action: () => Promise<void>) {
+  return props.run(async () => {
+    error.value = ''
+    try {
+      await action()
+    } catch (cause) {
+      error.value = cause instanceof Error && cause.name === 'Error'
+        ? cause.message : '通信に失敗しました。接続を確認してください。'
+    }
+  })
+}
 const date = (value: string) => new Date(value).toLocaleString('ja-JP')
 async function refresh() {
   rows.value = await props.request<Row[]>('sessions', { action: 'list', userId: props.userId })
@@ -16,7 +31,7 @@ function revoke() {
   const target = pending.value
   if (!target || props.locked) return
   pending.value = undefined
-  void props.run(async () => {
+  void runSessionAction(async () => {
     if (target !== 'all') await props.request('sessions', { action: 'revoke', userId: props.userId, id: target.id })
     else if (props.userId) await props.request('operators', { action: 'sessions', id: props.userId })
     else await props.request('account', { action: 'others' })
@@ -24,12 +39,13 @@ function revoke() {
   })
 }
 defineExpose({ refresh })
-onMounted(() => props.run(refresh))
+onMounted(() => runSessionAction(refresh))
 </script>
 
 <template>
   <div class="session-list">
-    <XpButton :disabled="locked" @click="run(refresh)">一覧を更新</XpButton>
+    <p v-if="error" role="alert">{{ error }}</p>
+    <XpButton :disabled="locked" @click="runSessionAction(refresh)">一覧を更新</XpButton>
     <XpButton :disabled="locked || !rows?.some(row => !row.current)" @click="pending = 'all'">
       {{ userId ? '全セッションを失効' : '他のセッションを一括失効' }}
     </XpButton>
@@ -37,7 +53,7 @@ onMounted(() => props.run(refresh))
     <article v-for="row in rows" :key="row.id">
       <strong>{{ row.os || '不明' }} / {{ row.browser || '不明' }}</strong>
       <span v-if="row.current">（現在のセッション）</span>
-      <div>端末種別（推定） {{ row.device || '不明' }}</div>
+      <div>端末種別（推定） {{ devices[row.device ?? ''] ?? '不明' }}</div>
       <div>IPアドレス {{ row.ip || '不明' }}</div>
       <div>ログイン {{ date(row.createdAt) }}</div>
       <div>最終更新 {{ date(row.updatedAt) }}</div>
