@@ -20,7 +20,13 @@ export function coHostInvitation(origin: string, pin: string, expiresAt: string 
 export function invitation(room: Room, url: string, pin?: string) {
   const lines = [`LTだんまくんに招待されています（${room.role}として）`]
   if (room.role === '参加者') lines.push('コメントをしよう！')
-  lines.push(url)
+  if (pin) {
+    const inviteUrl = new URL(url)
+    inviteUrl.hash = new URLSearchParams({ pin }).toString()
+    lines.push(inviteUrl.href)
+  } else {
+    lines.push(url)
+  }
   if (pin) lines.push('', `PIN: ${pin}`)
   return lines.join('\n')
 }

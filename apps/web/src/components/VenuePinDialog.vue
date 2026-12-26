@@ -7,7 +7,7 @@ import XpDialog from './xp/XpDialog.vue'
 import XpTextBox from './xp/XpTextBox.vue'
 import { useVenueStatus } from '../composables/useVenueStatus'
 
-const props = defineProps<{ busy: boolean; ready: boolean; error: string; blockedUntil: number; reauth: boolean }>()
+const props = defineProps<{ busy: boolean; ready: boolean; error: string; blockedUntil: number; reauth: boolean; automaticEntry: boolean }>()
 const emit = defineEmits<{ submit: [pin?: string]; cancel: [] }>()
 const { status } = useVenueStatus()
 const pin = ref('')
@@ -38,7 +38,8 @@ function submit() {
   <XpDialog v-else :title="reauth ? '発表場への再入場' : '発表場への入場'" @close="emit('cancel')">
     <p v-if="reauth">入場権限が失効しました。現在のPINを入力してください。</p>
     <form id="venue-entry" @submit.prevent="submit">
-      <XpTextBox v-model="pin" label="入場用PIN（半角数字6桁）" inputmode="numeric" autocomplete="one-time-code" maxlength="6"
+      <p v-if="automaticEntry && !remaining" role="status">招待リンクから入場しています…</p>
+      <XpTextBox v-else v-model="pin" label="入場用PIN（半角数字6桁）" inputmode="numeric" autocomplete="one-time-code" maxlength="6"
         autofocus required :readonly="busy || remaining > 0" />
       <p v-if="remaining" role="status">あと{{ remaining }}秒で再試行できます。</p>
       <p v-if="error" role="alert">{{ error }}</p>
@@ -46,7 +47,7 @@ function submit() {
     </form>
     <template #actions>
       <div class="window-actions">
-        <XpButton type="submit" form="venue-entry" :disabled="busy || !ready || !valid || remaining > 0">
+        <XpButton v-if="!automaticEntry || remaining" type="submit" form="venue-entry" :disabled="busy || !ready || !valid || remaining > 0">
           <template #icon><IconKey /></template>
           {{ busy ? '確認中…' : '入場する' }}
         </XpButton>

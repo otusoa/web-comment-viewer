@@ -17,6 +17,8 @@ const reauth = ref(false)
 const failure = ref('')
 const blockedUntil = ref(0)
 let request: AbortController | undefined
+const invitationPin = ref<string | null>(null)
+const submittingInvitationPin = ref(false)
 
 async function checkEntry() {
   request?.abort()
@@ -32,6 +34,7 @@ async function checkEntry() {
     const state: VenueSessionStatus = await response.json()
     if (controller.signal.aborted) return
     blockedUntil.value = state.retryAfter ? Date.now() + state.retryAfter * 1000 : 0
+    if (!state.isOpen || state.admitted || !state.requiresPin) invitationPin.value = null
     if (!state.isOpen) phase.value = 'closed'
     else if (state.admitted) phase.value = 'admitted'
     else phase.value = state.requiresPin ? 'pin' : 'auto'
@@ -117,6 +120,7 @@ async function enter(pin?: string) {
 }
 
 function recheck() {
+  invitationPin.value = null
   reauth.value = true
   void checkEntry()
 }
@@ -126,9 +130,23 @@ function home() {
 }
 
 watch(() => route.path, () => {
+  const hash = route.hash
+  const pin = new URLSearchParams(hash.slice(1)).get('pin')
+  invitationPin.value = pin && /^[0-9]{6}$/.test(pin) ? pin : null
+  if (pin !== null) {
+    void router.replace({ path: route.path, query: route.query, hash: '' })
+  }
   reauth.value = false
   void checkEntry()
 }, { immediate: true })
+
+watch([phase, token, busy, invitationPin], ([currentPhase, currentToken, isBusy, pin]) => {
+  if (currentPhase !== 'pin' || currentToken === null || isBusy || !pin) return
+  invitationPin.value = null
+  if (blockedUntil.value > Date.now()) return
+  submittingInvitationPin.value = true
+  void enter(pin).finally(() => { submittingInvitationPin.value = false })
+})
 onBeforeUnmount(() => request?.abort())
 </script>
 
@@ -136,12 +154,13 @@ onBeforeUnmount(() => request?.abort())
   <RouterView v-if="phase === 'admitted'" @reauth="recheck" @closed="phase = 'ended'" @kicked="phase = 'kicked'" />
   <main v-else class="desktop">
     <XpWindow v-if="phase === 'checking'" title="発表場">
-      <p role="status">入場できるか確認しています…</p>
+      <p role="status">{{ invitationPin ? '招待リンクから入場しています…' : '入場できるか確認しています…' }}</p>
     </XpWindow>
     <XpWindow v-else-if="phase === 'auto'" title="発表場" closable @close="home">
       <TurnstileWidget action="room_entry" @token="autoEnter" />
     </XpWindow>
     <VenuePinDialog v-else-if="phase === 'pin'" :busy="busy" :error="failure" :ready="token !== null"
+      :automatic-entry="invitationPin !== null || submittingInvitationPin"
       :blocked-until="blockedUntil" :reauth="reauth" @submit="$event ? enter($event) : checkEntry()" @cancel="home">
       <TurnstileWidget v-if="!busy" action="room_entry" @token="token = $event" />
     </VenuePinDialog>
