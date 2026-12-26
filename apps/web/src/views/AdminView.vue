@@ -6,6 +6,7 @@ import AdminLogin from './AdminLogin.vue'
 import XpButton from '../components/xp/XpButton.vue'
 import AdminTabs from './AdminTabs.vue'
 import XpWindow from '../components/xp/XpWindow.vue'
+import { setUserRole } from '../composables/useUserRole'
 import { useHead } from '@unhead/vue'
 
 useHead({
@@ -40,17 +41,21 @@ watch([() => route.path, retry], async ([path], _, onCleanup) => {
   error.value = ''
   try {
     const response = await fetch('/api/admin/stats', { signal: controller.signal, cache: 'no-store' })
+    if (controller.signal.aborted) return
     if (response.status === 409) {
+      setUserRole('conflict')
       conflict.value = true
       error.value = '管理者・運営者と共同ホストの認証が重複しています。共同ホストからログアウトしてください。'
       return
     }
     if (response.status !== 401 && !response.ok) {
+      setUserRole('unverified')
       error.value = '運営者の認証状態を確認できませんでした。'
       return
     }
-    const data = response.ok ? await response.json() : undefined
+    const data: AdminStats | undefined = response.ok ? await response.json() : undefined
     if (controller.signal.aborted) return
+    setUserRole(data?.role ?? 'guest')
     if (data) expired.value = false
     stats.value = data
     const target = data ? '/admin' : '/admin/login'
@@ -59,7 +64,10 @@ watch([() => route.path, retry], async ([path], _, onCleanup) => {
       await router.replace(target)
     }
   } catch {
-    if (!controller.signal.aborted) error.value = 'サーバーに接続できませんでした。'
+    if (!controller.signal.aborted) {
+      setUserRole('unverified')
+      error.value = 'サーバーに接続できませんでした。'
+    }
   } finally {
     if (!controller.signal.aborted) loading.value = false
   }
