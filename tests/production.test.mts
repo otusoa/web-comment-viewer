@@ -6,8 +6,9 @@ import { mkdtempDisposableSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { test, vi } from 'vitest'
-import type { AdminStats, CoHostPin, VenueSessionStatus } from '../packages/shared/src/index.ts'
+import type { AdminStats, AdminVenue, CoHostPin, SocketMessage, VenueSessionStatus } from '../packages/shared/src/index.ts'
 
 test.each([
   ['site', '', '両方のキー'],
@@ -99,7 +100,7 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
     }
     if (enabled && action && token !== '') headers.set('x-turnstile-token', token ?? action)
     const response = await fetch(origin + path, {
-      method: body ? (path === '/api/admin/venue' ? 'PATCH' : 'POST') : 'GET',
+      method: body ? (path === '/api/admin/venue' || path === '/api/admin/comments' ? 'PATCH' : 'POST') : 'GET',
       headers,
       body: JSON.stringify(body),
     })
@@ -199,14 +200,14 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   const nextToken = randomBytes(32).toString('base64url')
   const replacementPresenter = presenter(participant, accepted.token, nextToken)
   assert.deepEqual(JSON.parse((await waitFor(replacementPresenter, 'message')).data), {
-    type: 'player.accepted', token: nextToken,
+    type: 'player.accepted', token: nextToken, commentsPaused: false,
   })
   assert.equal((await replaced).code, 4007)
   assert.equal((await waitFor(presenter(participant, accepted.token), 'close')).code, 4006)
   const replacementClosed = waitFor(replacementPresenter, 'close')
   const retriedPresenter = presenter(participant, accepted.token, nextToken)
   assert.deepEqual(JSON.parse((await waitFor(retriedPresenter, 'message')).data), {
-    type: 'player.accepted', token: nextToken,
+    type: 'player.accepted', token: nextToken, commentsPaused: false,
   })
   assert.equal((await replacementClosed).code, 4007)
   await request(comments, participant, { text: '  ' }, 400)
@@ -234,7 +235,7 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   await request('/api/admin/pin/regenerate', admin, { revision: 1 })
   assert.equal((await revoked).code, 4003)
   assert.equal((await audienceRevoked).code, 4003)
-  assert.deepEqual(notices, ['venue.reauth'])
+  assert.deepEqual(notices, ['venue.updated', 'venue.reauth'])
   await request(comments, participant, undefined, 403)
   await request(venue, admin, { revision: 2, pinEnabled: false })
   if (enabled) await request(enter, '', {}, 403, '')
@@ -395,6 +396,8 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   const opStats = await (await request(stats, op)).json() as AdminStats
   assert.equal(opStats.role, 'operator')
   assert.equal(opStats.identity?.name, '運営担当')
+  await request('/api/admin/comments', op, { accessVersion: opStats.venue.accessVersion, paused: true }, 403)
+  await request('/api/admin/comments/clear', op, { accessVersion: opStats.venue.accessVersion }, 403)
   const id = opStats.identity!.id
   const sessions = '/api/admin/sessions'
   type SessionItem = { id: string; current: boolean }
@@ -549,6 +552,110 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   for (let n = 2; n <= 50; n++) await request(signIn, '', credentials, n === 50 ? 429 : 401)
   await request(venue, admin, { revision: 17, isOpen: false })
   await request(signIn, '', credentials, 429)
+
+  const pause = '/api/admin/comments'
+  const clear = '/api/admin/comments/clear'
+  const venueState = async () => (await request(venue, admin)).json() as Promise<AdminVenue>
+  const beforeEmergency = await venueState()
+  await request(pause, admin, { accessVersion: beforeEmergency.accessVersion, paused: true }, 409)
+  await request(clear, admin, { accessVersion: beforeEmergency.accessVersion }, 409)
+  const open = await (await request(venue, admin, { revision: beforeEmergency.revision, isOpen: true, pinEnabled: false })).json() as AdminVenue
+  const { accessVersion } = open
+  const emergencyPin = await generate(open.revision, 6)
+  const emergencyHost = cookieOf(await request(signIn, '', { pin: emergencyPin.pin }, 200, undefined, '192.0.2.68'), 'cp_lt_cohost=')
+  const guest = cookieOf(await request(enter, '', {}), 'cp_lt_venue=')
+  const adminEntry = admin + '; ' + cookieOf(await request(enter, admin, {}), 'cp_lt_venue=')
+  const hostEntry = emergencyHost + '; ' + cookieOf(await request(enter, emergencyHost, {}), 'cp_lt_venue=')
+  for (const cookie of [guest, limitedHost]) {
+    await request(pause, cookie, { accessVersion, paused: true }, 401)
+    await request(clear, cookie, { accessVersion }, 401)
+  }
+
+  const projection = presenter(guest)
+  const participantSocket = new WebSocket(origin.replace('http:', 'ws:') + '/ws/participant', { headers: { origin, cookie: guest } })
+  function collect(socket: WebSocket) {
+    const messages: SocketMessage[] = []
+    socket.addEventListener('message', event => messages.push(JSON.parse(String(event.data))))
+    t.onTestFinished(() => socket.close())
+    return messages
+  }
+  const projected = collect(projection)
+  const audienceUpdates = collect(participantSocket)
+  await vi.waitFor(() => {
+    assert.equal(projected[0]?.type, 'player.accepted')
+    assert.deepEqual(audienceUpdates[0], { type: 'venue.updated', isOpen: true, pinEnabled: false, commentsPaused: false })
+  })
+  await request(comments, guest, { text: '停止直前' }, 201)
+  const paused = await (await request(pause, emergencyHost, { accessVersion, paused: true })).json() as AdminVenue
+  assert.equal(paused.commentsPaused, true)
+  const retry = await (await request(pause, admin, { accessVersion, paused: true })).json() as AdminVenue
+  assert.equal(retry.revision, paused.revision)
+  const freshGuest = cookieOf(await request(enter, '', {}), 'cp_lt_venue=')
+  assert.equal((await entryStatus(freshGuest)).commentsPaused, true)
+  const rejected = await request(comments, freshGuest, { text: '停止中の拒否' }, 409)
+  const rejection = await rejected.json() as { data: { code: string } }
+  assert.equal(rejection.data.code, 'COMMENTS_PAUSED')
+  await request(comments, adminEntry, { text: '管理者の投稿' }, 201)
+  await request(comments, adminEntry, { text: '管理者の連投' }, 429)
+  await request(comments, hostEntry, { text: '共同ホストの投稿' }, 201)
+  const countBeforeClear = (await adminStats()).commentCount
+  await request(clear, emergencyHost, { accessVersion })
+  assert.equal((await adminStats()).commentCount, countBeforeClear)
+  assert.equal((await venueState()).commentsPaused, true)
+  await vi.waitFor(() => assert.deepEqual(projected.map(message => message.type), [
+    'player.accepted', 'comment.created', 'venue.updated', 'comment.created', 'comment.created', 'comments.cleared',
+  ]))
+  assert.deepEqual(audienceUpdates.map(message => message.type), ['venue.updated', 'venue.updated'])
+
+  const acceptedBeforeReconnect = projected[0]
+  assert.ok(acceptedBeforeReconnect.type === 'player.accepted')
+  const projectionClosed = waitFor(projection, 'close')
+  projection.close(3001)
+  await projectionClosed
+  const reconnected = presenter(guest, acceptedBeforeReconnect.token)
+  const afterReconnect = collect(reconnected)
+  await vi.waitFor(() => {
+    const message = afterReconnect[0]
+    assert.ok(message?.type === 'player.accepted' && message.commentsPaused)
+  })
+
+  const sqlite = new DatabaseSync(join(dir.path, 'test.sqlite'))
+  try {
+    sqlite.exec(`CREATE TRIGGER reject_comments_resume BEFORE UPDATE OF commentsPaused ON venue
+      BEGIN SELECT RAISE(ABORT, 'test update failure'); END`)
+    await request(pause, admin, { accessVersion, paused: false }, 500)
+    assert.equal((await venueState()).commentsPaused, true)
+    assert.equal(afterReconnect.length, 1)
+  } finally {
+    sqlite.exec('DROP TRIGGER IF EXISTS reject_comments_resume')
+    sqlite.close()
+  }
+  await request(pause, admin, { accessVersion, paused: false })
+  await request(comments, freshGuest, { text: '再開後の投稿' }, 201)
+  await vi.waitFor(() => assert.deepEqual(afterReconnect.map(message => message.type), [
+    'player.accepted', 'venue.updated', 'comment.created',
+  ]))
+
+  const changes = await Promise.all([true, false, true].map(async paused =>
+    (await request(pause, admin, { accessVersion, paused })).json() as Promise<AdminVenue>))
+  const lastChange = changes.reduce((last, change) => change.revision > last.revision ? change : last)
+  assert.equal((await venueState()).commentsPaused, lastChange.commentsPaused)
+  await request(pause, admin, { accessVersion, paused: true })
+  await stop()
+  server = start()
+  await ready()
+  assert.equal((await venueState()).commentsPaused, true)
+  assert.equal((await entryStatus(freshGuest)).commentsPaused, true)
+  const afterRestart = await venueState()
+  const closedVenue = await (await request(venue, admin, { revision: afterRestart.revision, isOpen: false })).json() as AdminVenue
+  assert.equal(closedVenue.commentsPaused, false)
+  await request(venue, admin, { revision: closedVenue.revision, isOpen: true })
+  await request(pause, admin, { accessVersion, paused: true }, 409)
+  await request(clear, admin, { accessVersion }, 409)
+  assert.equal((await venueState()).commentsPaused, false)
+  assert.match(logs, /"event":"comments.cleared","role":"cohost"/)
+  assert.match(logs, /"event":"comments.acceptance_updated","role":"admin","commentsPaused":true,"changed":false/)
+  assert.equal(logs.includes('共同ホストの投稿'), false)
   for (const value of [issued.pin, credentials.pin, host.split('=')[1], encryptionKey, authSecret]) {
     assert.equal(logs.includes(value), false)
   }

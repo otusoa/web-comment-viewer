@@ -9,6 +9,7 @@ import XpConfirmDialog from '../components/xp/XpConfirmDialog.vue'
 import XpGroupBox from '../components/xp/XpGroupBox.vue'
 import XpTabs from '../components/xp/XpTabs.vue'
 import { useAdminStats } from '../composables/useAdminStats'
+import { prepareEmergency, type EmergencyAction } from '../emergency'
 import { copyText } from '../copyText'
 import { invitation, rooms, type Room } from '../invitation'
 
@@ -44,6 +45,7 @@ const manualCopy = ref('')
 const activeRoom = ref<Room>()
 watch(busy, value => emit('busy', value))
 const locked = computed(() => busy.value || props.signingOut)
+const emergencyEnabled = computed(() => !locked.value && connection.value === '接続済み' && venue.value.isOpen)
 const draft = ref<AdminVenue>()
 const edited = computed(() => draft.value ?? venue.value)
 const conflict = computed(() => !!draft.value && draft.value.revision !== venue.value.revision)
@@ -73,8 +75,20 @@ const actions = computed(() => ({
   logout: ['ログアウト', draft.value ? '未保存の変更を破棄してログアウトしますか？' : 'ログアウトしますか？'],
   regenerate: ['PINを再生成', '現在のPINは使えなくなり、参加者と登壇者は再入場が必要です。'],
   kick: ['強制退室', '登壇枠を解放します。本人は再び入室できます。'],
+  pause: ['投稿を停止', 'コメント投稿を一時停止しますか？'],
+  resume: ['投稿を再開', 'コメント投稿を再開しますか？'],
+  clear: ['弾幕を消去', '表示中および表示待ちの弾幕をすべて消去しますか？'],
 }))
 const pending = ref<keyof typeof actions.value>()
+let emergency: ReturnType<typeof prepareEmergency> | undefined
+const emergencyCancelled = '開催状態が変更されたため、操作を中止しました。'
+
+function openEmergency(action: EmergencyAction) {
+  if (!emergencyEnabled.value) return
+  if (error.value === emergencyCancelled) error.value = ''
+  emergency = prepareEmergency(action, venue.value)
+  pending.value = action
+}
 const now = ref(performance.now())
 let receivedAt = performance.now()
 const timer = window.setInterval(() => { now.value = performance.now() }, 1000)
@@ -102,6 +116,9 @@ watch([tab, () => venue.value.revision], () => {
   inviteFeedback.value = manualCopy.value = ''
   pin.value = ''
   feedback.value = ''
+  if (emergency && pending.value === emergency.action && !emergency.isCurrent(venue.value)) {
+    error.value = emergencyCancelled
+  }
   if (pending.value !== 'logout') pending.value = undefined
 })
 
@@ -110,6 +127,28 @@ async function confirmAction() {
   pending.value = undefined
   if (!action) return
   if (action === 'logout') return emit('logout')
+  if (action === 'pause' || action === 'resume' || action === 'clear') {
+    if (emergency?.action !== action) return
+    if (!emergency.isCurrent(venue.value)) {
+      error.value = emergencyCancelled
+      return
+    }
+    if (!emergencyEnabled.value) return
+    const { accessVersion } = emergency
+    await run(async () => {
+      try {
+        if (action === 'clear') await request('comments/clear', { accessVersion })
+        else {
+          const saved = await request<AdminVenue>('comments', { accessVersion, paused: action === 'pause' })
+          if (saved.revision >= venue.value.revision) stats.value.venue = saved
+        }
+      } catch (cause) {
+        await refresh().catch(() => {})
+        throw cause
+      }
+    })
+    return
+  }
   await run(async () => {
     if (action === 'kick') {
       await request('presenter/kick', {})
@@ -189,6 +228,15 @@ async function copyPin() {
           {{ edited.isOpen !== venue.isOpen ? '変更を戻す' : venue.isOpen ? '開催終了' : '開催開始' }}
         </XpButton>
         <span v-if="edited.isOpen !== venue.isOpen"> 適用後に{{ edited.isOpen ? '開催開始' : '開催終了' }}</span>
+      </XpGroupBox>
+      <XpGroupBox v-if="owner || !admin" legend="緊急操作">
+        <p role="status">コメント受付　{{ connection !== '接続済み' ? '確認中' : !venue.isOpen ? '未開催' : venue.commentsPaused ? '停止中' : '受付中' }}</p>
+        <div class="row">
+          <XpButton :disabled="!emergencyEnabled" @click="openEmergency(venue.commentsPaused ? 'resume' : 'pause')">
+            {{ venue.commentsPaused ? '投稿を再開' : '投稿を停止' }}
+          </XpButton>
+          <XpButton :disabled="!emergencyEnabled" @click="openEmergency('clear')">弾幕を消去</XpButton>
+        </div>
       </XpGroupBox>
       <XpGroupBox legend="入場用PIN">
         <template v-if="venue.isOpen">

@@ -7,6 +7,8 @@ const shared = new Set([
   'PATCH /api/admin/venue',
   'GET /api/admin/pin',
   'POST /api/admin/presenter/kick',
+  'PATCH /api/admin/comments',
+  'POST /api/admin/comments/clear',
 ])
 
 export default defineMiddleware(async (event) => {

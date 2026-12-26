@@ -17,7 +17,7 @@ function previousDatabase(count: number) {
   return sqlite
 }
 
-test.for([3, 4])('旧DB（適用済み%d件）から認証情報を保持して移行・再起動できる', (count, { onTestFinished }) => {
+test.for([3, 4, 5])('旧DB（適用済み%d件）から認証情報を保持して移行・再起動できる', (count, { onTestFinished }) => {
   const sqlite = previousDatabase(count)
   onTestFinished(() => { sqlite.close() })
   sqlite.exec(`
@@ -28,14 +28,15 @@ test.for([3, 4])('旧DB（適用済み%d件）から認証情報を保持して�
     INSERT INTO coHostSession(id,venueId,tokenHash,accessVersion) VALUES ('c','1','host',0);
     INSERT INTO venueSession(id,venueId,tokenHash,accessVersion,expiresAt) VALUES ('v','1','entry',0,9999999999999);
   `)
-  if (count === 4) {
+  if (count >= 4) {
     sqlite.exec(`
       UPDATE user SET role='admin';
       INSERT INTO user(id,name,email,role,banned) VALUES ('op','Op','op@cp-lt.invalid','operator',1);
-      INSERT INTO operatorInvitation(id,tokenHash,expiresAt,usedAt) VALUES ('i','invite',1234,42);
-      INSERT INTO passwordResetToken(id,userId,tokenHash,expiresAt,revokedAt) VALUES ('r','op','reset',1234,77);
-      UPDATE venueSession SET entryMethod='admin',authSourceId='admin',authSessionId='s';
+      INSERT INTO operatorInvitation(id,tokenHash,createdAt,expiresAt,usedAt) VALUES ('i','invite',1,1234,42);
+      INSERT INTO passwordResetToken(id,userId,tokenHash,createdAt,expiresAt,revokedAt) VALUES ('r','op','reset',1,1234,77);
     `)
+    if (count === 4) sqlite.exec("UPDATE venueSession SET entryMethod='admin',authSourceId='admin',authSessionId='s'")
+    else sqlite.exec("UPDATE venueSession SET method='admin',sourceUser='admin',sourceId='s'")
   }
   for (let i = 0; i < 3; i++) migrateDatabase(sqlite, folder)
   const one = (sql: string) => sqlite.prepare(sql).get()
@@ -43,10 +44,10 @@ test.for([3, 4])('旧DB（適用済み%d件）から認証情報を保持して�
   expect(one("SELECT username,role FROM user WHERE id='admin'")).toEqual({ username: 'admin', role: 'admin' })
   expect(one('SELECT password FROM account')).toEqual({ password: 'hash' })
   expect(one('SELECT token FROM session')).toEqual({ token: 'token' })
-  expect(one('SELECT encryptedPin FROM venue')).toEqual({ encryptedPin: 'encrypted' })
+  expect(one('SELECT isOpen,encryptedPin,commentsPaused FROM venue')).toEqual({ isOpen: 1, encryptedPin: 'encrypted', commentsPaused: 0 })
   expect(one('SELECT tokenHash FROM coHostSession')).toEqual({ tokenHash: 'host' })
   const entry = one('SELECT method,sourceUser,sourceId FROM venueSession')
-  if (count === 4) {
+  if (count >= 4) {
     expect(entry).toEqual({ method: 'admin', sourceUser: 'admin', sourceId: 's' })
     expect(one("SELECT role,banned FROM user WHERE id='op'")).toEqual({ role: 'operator', banned: 1 })
     expect(one('SELECT tokenHash,usedAt FROM operatorInvitation')).toEqual({ tokenHash: 'invite', usedAt: 42 })

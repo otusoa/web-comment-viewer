@@ -1,10 +1,10 @@
 import { and, eq } from 'drizzle-orm'
 import { HTTPError } from 'h3'
-import type { AdminPin, AdminVenue, UpdateVenueRequest } from 'shared'
+import type { AdminPin, AdminVenue, OperatorRole, UpdateVenueRequest } from 'shared'
 import { createPinCipher } from '../utils/venue-pin'
 import { logger } from '../utils/logger'
 import { clearComments } from '../utils/comment-store'
-import { broadcastVenueState, revokeCoHosts, revokeVenueSockets } from '../utils/socket-channels'
+import { broadcastCommentsClear, broadcastVenueState, revokeCoHosts, revokeVenueSockets } from '../utils/socket-channels'
 import type { openDatabase } from './index'
 import { coHostSession, pinAttempt, venue, venueSession } from './schema'
 import { verifyPin } from './pin-attempt'
@@ -30,8 +30,8 @@ export function initializeVenue(db: Database) {
 }
 
 function settings(state: typeof venue.$inferSelect): AdminVenue {
-  const { isOpen, pinEnabled, revision, openedAt } = state
-  return { isOpen, pinEnabled, revision, openedAt: openedAt?.toISOString() ?? null }
+  const { isOpen, pinEnabled, commentsPaused, accessVersion, revision, openedAt } = state
+  return { isOpen, pinEnabled, commentsPaused, accessVersion, revision, openedAt: openedAt?.toISOString() ?? null }
 }
 
 export function createVenueService(db: Database) {
@@ -68,6 +68,7 @@ export function createVenueService(db: Database) {
     const updated = db.transaction(tx => {
       const row = tx.update(venue).set({
         isOpen, pinEnabled, encryptedPin,
+        ...(opening || closing ? { commentsPaused: false } : {}),
         ...(endHosts && {
           encryptedCoHostPin: null,
           coHostAccessVersion: current.coHostAccessVersion + 1,
@@ -95,7 +96,35 @@ export function createVenueService(db: Database) {
     return updated
   }
 
+  function requireCurrentVenue(accessVersion: number) {
+    const current = getVenue(db)
+    if (!current.isOpen || current.accessVersion !== accessVersion) {
+      throw new HTTPError({ status: 409, message: '開催状態が変わりました' })
+    }
+    return current
+  }
+
   return {
+    setCommentsPaused(accessVersion: number, commentsPaused: boolean, role: OperatorRole) {
+      const current = requireCurrentVenue(accessVersion)
+      const changed = current.commentsPaused !== commentsPaused
+      const updated = changed ? db.update(venue).set({ commentsPaused, revision: current.revision + 1 })
+        .where(and(eq(venue.id, venueId), eq(venue.revision, current.revision))).returning().get() : current
+      if (!updated) throw new HTTPError({ status: 409 })
+      const result = settings(updated)
+      if (changed) {
+        broadcastVenueState(result)
+        statsChanged()
+      }
+      logger.info({ event: 'comments.acceptance_updated', role, commentsPaused, changed }, 'コメント受付の変更を要求しました')
+      return result
+    },
+    clearDanmaku(accessVersion: number, role: OperatorRole) {
+      requireCurrentVenue(accessVersion)
+      broadcastCommentsClear()
+      logger.info({ event: 'comments.cleared', role }, '弾幕を消去しました')
+      return { ok: true }
+    },
     sessions: createVenueSessions(db),
     coHosts: createCoHosts(db, () => getVenue(db)),
     settings: () => settings(getVenue(db)),
