@@ -7,7 +7,11 @@ import { claimSlot } from './presenter-slot'
 import { z } from 'zod'
 
 const command = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('player.join'), token: z.string().regex(/^[\w-]{43}$/).optional() }),
+  z.strictObject({
+    type: z.literal('player.join'),
+    token: z.string().regex(/^[\w-]{43}$/).optional(),
+    nextToken: z.string().regex(/^[\w-]{43}$/).optional(),
+  }),
   z.strictObject({ type: z.literal('player.leave') }),
 ])
 
@@ -114,7 +118,7 @@ export function socketHandler(route: Exclude<Channel, 'cohost'>) {
           peer.close(venue.settings().isOpen ? 4003 : 4004)
           return
         }
-        const claim = claimSlot(peer, session.id, session.expiresAt.getTime(), parsed.data.token,
+        const claim = claimSlot(peer, session.id, session.expiresAt.getTime(), parsed.data.token, parsed.data.nextToken,
           () => entry()?.expiresAt.getTime())
         if (!claim) return
         const { token, previousPeer } = claim

@@ -113,11 +113,11 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   }
   const waitFor = (socket: WebSocket, event: string) =>
     once(socket, event, { signal: AbortSignal.timeout(5000) }).then(([value]) => value)
-  function presenter(cookie: string, token?: string) {
+  function presenter(cookie: string, token?: string, nextToken = token && randomBytes(32).toString('base64url')) {
     const socket = new WebSocket(origin.replace('http:', 'ws:') + '/ws/presenter', {
       headers: { origin, cookie },
     })
-    socket.onopen = () => socket.send(JSON.stringify({ type: 'player.join', token }))
+    socket.onopen = () => socket.send(JSON.stringify({ type: 'player.join', token, nextToken }))
     return socket
   }
 
@@ -196,26 +196,37 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   assert.equal((await waitFor(presenter(participant), 'close')).code, 4001)
   assert.equal((await waitFor(presenter(otherParticipant, accepted.token), 'close')).code, 4006)
   const replaced = waitFor(first, 'close')
-  const replacementPresenter = presenter(participant, accepted.token)
-  assert.deepEqual(JSON.parse((await waitFor(replacementPresenter, 'message')).data), accepted)
+  const nextToken = randomBytes(32).toString('base64url')
+  const replacementPresenter = presenter(participant, accepted.token, nextToken)
+  assert.deepEqual(JSON.parse((await waitFor(replacementPresenter, 'message')).data), {
+    type: 'player.accepted', token: nextToken,
+  })
   assert.equal((await replaced).code, 4007)
+  assert.equal((await waitFor(presenter(participant, accepted.token), 'close')).code, 4006)
+  const replacementClosed = waitFor(replacementPresenter, 'close')
+  const retriedPresenter = presenter(participant, accepted.token, nextToken)
+  assert.deepEqual(JSON.parse((await waitFor(retriedPresenter, 'message')).data), {
+    type: 'player.accepted', token: nextToken,
+  })
+  assert.equal((await replacementClosed).code, 4007)
   await request(comments, participant, { text: '  ' }, 400)
   await request(comments, participant, { text: 'あ'.repeat(26) }, 400)
-  const received = waitFor(replacementPresenter, 'message')
+  const received = waitFor(retriedPresenter, 'message')
   const posted = await request(comments, participant, { text: '😀'.repeat(25) }, 201)
   const saved = await posted.json()
   assert.deepEqual(JSON.parse((await received).data).comment, saved)
   const other = await request(comments, otherParticipant, { text: '同じIPの別端末' }, 201)
   await request(comments, participant, { text: '連投' }, 429)
   await request(comments, otherParticipant, { text: '連投' }, 429)
-  replacementPresenter.close(3001)
-  await waitFor(replacementPresenter, 'close')
-  const resumed = presenter(participant, accepted.token)
-  assert.equal(JSON.parse((await waitFor(resumed, 'message')).data).type, 'player.accepted')
+  retriedPresenter.close(3001)
+  await waitFor(retriedPresenter, 'close')
+  const resumed = presenter(participant, nextToken)
+  const resumedClaim = JSON.parse((await waitFor(resumed, 'message')).data)
+  assert.equal(resumedClaim.type, 'player.accepted')
   const kicked = waitFor(resumed, 'close')
   await request('/api/admin/presenter/kick', admin, {})
   assert.equal((await kicked).code, 4005)
-  assert.equal((await waitFor(presenter(participant, accepted.token), 'close')).code, 4005)
+  assert.equal((await waitFor(presenter(participant, resumedClaim.token), 'close')).code, 4005)
   const next = presenter(participant)
   await waitFor(next, 'message')
   const revoked = waitFor(next, 'close')

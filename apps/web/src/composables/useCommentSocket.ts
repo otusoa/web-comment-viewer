@@ -28,6 +28,7 @@ export function useCommentSocket(onComment: (comment: Comment) => void) {
   const admitted = ref(false)
   let socket: WebSocket | undefined
   let retryTimer: number | undefined
+  let nextToken: string | undefined
 
   function retry() {
     status.value = '再接続中'
@@ -47,7 +48,11 @@ export function useCommentSocket(onComment: (comment: Comment) => void) {
 
     socket.onopen = () => {
       const token = sessionStorage.getItem(resumeKey) ?? undefined
-      socket?.send(JSON.stringify({ type: 'player.join', token }))
+      if (token && !nextToken) {
+        const bytes = crypto.getRandomValues(new Uint8Array(32))
+        nextToken = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+      }
+      socket?.send(JSON.stringify({ type: 'player.join', token, nextToken }))
     }
     socket.onmessage = (event) => {
       const message = parseMessage(event.data)
@@ -56,6 +61,7 @@ export function useCommentSocket(onComment: (comment: Comment) => void) {
         if (admitted.value) onComment(message)
       } else if (message.type === 'player.accepted') {
         sessionStorage.setItem(resumeKey, message.token)
+        nextToken = undefined
         admitted.value = true
         status.value = '接続済み'
       } else {
@@ -96,6 +102,7 @@ export function useCommentSocket(onComment: (comment: Comment) => void) {
   function disconnect() {
     generation++
     sessionStorage.removeItem(resumeKey)
+    nextToken = undefined
     admitted.value = false
     window.clearTimeout(retryTimer)
     retryTimer = undefined
@@ -115,7 +122,7 @@ export function useCommentSocket(onComment: (comment: Comment) => void) {
       void fetch('/api/venue/presenter/leave', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token }),
+        body: JSON.stringify({ token, nextToken }),
         keepalive: true,
       }).catch(() => {
         // オフラインのままならサーバー側の猶予満了で解放する。
