@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.10.1](https://github.com/otusoa/web-comment-viewer/compare/v1.10.0...v1.10.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **ui:** アイコンを追加 ([b77eda8](https://github.com/otusoa/web-comment-viewer/commit/b77eda8aa7a62e0184abb91d677965e80e2aaf63))
+
 ## [1.10.0](https://github.com/otusoa/web-comment-viewer/compare/v1.9.1...v1.10.0) (2026-12-26)
 
 
