@@ -53,13 +53,19 @@ export function useUserRole() {
     void refreshUserRole()
   }
 
-  function onVisibilityChange() {
-    if (document.visibilityState === 'visible') checkRole()
+  function onReturn() {
+    if (document.visibilityState === 'visible' && !activeRequest) checkRole()
   }
 
   watch(() => route.path, checkRole, { immediate: true })
-  onMounted(() => document.addEventListener('visibilitychange', onVisibilityChange))
-  onUnmounted(() => document.removeEventListener('visibilitychange', onVisibilityChange))
+  onMounted(() => {
+    document.addEventListener('visibilitychange', onReturn)
+    window.addEventListener('focus', onReturn)
+  })
+  onUnmounted(() => {
+    document.removeEventListener('visibilitychange', onReturn)
+    window.removeEventListener('focus', onReturn)
+  })
 
   const roleLabel = computed(() => {
     switch (role.value) {
