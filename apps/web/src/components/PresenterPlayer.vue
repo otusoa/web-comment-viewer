@@ -1,4 +1,17 @@
 <script setup lang="ts">
+import IconRefresh from '~icons/fluent/arrow-clockwise-24-regular'
+import IconCheckCircle from '~icons/fluent/checkmark-circle-24-regular'
+import IconError from '~icons/fluent/error-circle-24-regular'
+import IconBookOpen from '~icons/fluent/book-open-24-regular'
+import IconNext from '~icons/fluent/next-24-regular'
+import IconArrowLeft from '~icons/fluent/arrow-left-24-regular'
+import IconArrowRight from '~icons/fluent/arrow-right-24-regular'
+import IconPictureInPicture from '~icons/fluent/picture-in-picture-24-regular'
+import IconStop from '~icons/fluent/stop-24-regular'
+import IconDesktop from '~icons/fluent/desktop-24-regular'
+import IconCheckmark from '~icons/fluent/checkmark-24-regular'
+import IconFullScreenMinimize from '~icons/fluent/full-screen-minimize-24-regular'
+import IconFullScreenMaximize from '~icons/fluent/full-screen-maximize-24-regular'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { useHead } from '@unhead/vue'
@@ -561,40 +574,44 @@ function removeComment(id: string) {
       <p v-else-if="!guided && stream && canOpenPip && !openingPip" class="pip-hint">「小窓で表示」を押すと、コメント付きの映像が開きます。</p>
       <PracticePanel v-if="practice" :capture="capture" @comment="practiceComment" />
       <div class="actions">
-        <XpButton icon="guide" v-if="!guided" @click="step = 'method'">登壇準備ガイド</XpButton>
-        <XpButton icon="skip" v-if="guided && (!stream || step === 'method')" :disabled="selecting"
-          @click="finishGuide">
+        <XpButton v-if="!guided" @click="step = 'method'"><template #icon><IconBookOpen /></template>登壇準備ガイド</XpButton>
+        <XpButton v-if="guided && (!stream || step === 'method')" :disabled="selecting"
+          @click="finishGuide"><template #icon><IconNext /></template>
           案内をスキップ</XpButton>
-        <XpButton icon="back" v-if="step === 'source' || step === 'preview'" :disabled="selecting"
-          @click="step = 'method'">戻る
+        <XpButton v-if="step === 'source' || step === 'preview'" :disabled="selecting"
+          @click="step = 'method'"><template #icon><IconArrowLeft /></template>戻る
         </XpButton>
-        <XpButton icon="back" v-if="step === 'output'" @click="step = canOpenPip ? 'preview' : 'method'">戻る</XpButton>
-        <XpButton icon="next" primary v-if="step === 'method'"
-          @click="step = stream ? (canOpenPip ? 'preview' : 'output') : 'source'">次へ</XpButton>
+        <XpButton v-if="step === 'output'" @click="step = canOpenPip ? 'preview' : 'method'"><template #icon><IconArrowLeft /></template>戻る</XpButton>
+        <XpButton icon-end primary v-if="step === 'method'"
+          @click="step = stream ? (canOpenPip ? 'preview' : 'output') : 'source'"><template #icon><IconArrowRight /></template>次へ</XpButton>
         <CaptureSettingsDialog :show-button="step === 'source' || !guided" :capture="dialogCapture" presenter />
-        <XpButton icon="pip" v-if="stream && canOpenPip && step !== 'method' && !(step === 'output' && pip)"
-          :disabled="openingPip" @click="pip ? closePip() : openPip()">{{ pip ?
+        <XpButton v-if="stream && canOpenPip && step !== 'method' && !(step === 'output' && pip)"
+          :disabled="openingPip" @click="pip ? closePip() : openPip()"><template #icon><IconPictureInPicture /></template>{{ pip ?
             '小窓を閉じる'
             :
             '小窓で表示' }}</XpButton>
-        <XpButton :icon="fullscreen ? 'shrink' : 'expand'" v-if="!guided || step === 'output'"
-          @click="toggleFullscreen">
+        <XpButton v-if="!guided || step === 'output'"
+          @click="toggleFullscreen"><template #icon><IconFullScreenMinimize v-if="fullscreen" /><IconFullScreenMaximize v-else /></template>
           {{ fullscreen ? '全画面を終了' : '全画面' }}
         </XpButton>
-        <XpButton icon="stop" v-if="stream && !guided" :disabled="selecting" @click="stopCapture">画面収録停止</XpButton>
-        <XpButton icon="screen" :primary="!stream" v-if="step !== 'method'" :disabled="selecting" @click="startCapture">
+        <XpButton icon-tone="danger" v-if="stream && !guided" :disabled="selecting" @click="stopCapture"><template #icon><IconStop /></template>画面収録停止</XpButton>
+        <XpButton :primary="!stream" v-if="step !== 'method'" :disabled="selecting" @click="startCapture"><template #icon><IconDesktop /></template>
           {{ selecting ? '選択中…' : step === 'output' ? '資料を選び直す' : stream || captureWarning ? '再共有' : guided ? '発表資料を選択'
             :
             '画面収録開始' }}
         </XpButton>
-        <XpButton icon="next" primary v-if="step === 'preview'" :disabled="selecting" @click="step = 'output'">次へ
+        <XpButton icon-end primary v-if="step === 'preview'" :disabled="selecting" @click="step = 'output'"><template #icon><IconArrowRight /></template>次へ
         </XpButton>
-        <XpButton icon="done" primary v-if="step === 'output'" :disabled="selecting" @click="finishGuide">準備完了
+        <XpButton icon-tone="success" primary v-if="step === 'output'" :disabled="selecting" @click="finishGuide"><template #icon><IconCheckmark /></template>準備完了
         </XpButton>
       </div>
       <template #status>
         <XpStatusBar v-if="practice">練習中・サーバー未接続</XpStatusBar>
-        <XpStatusBar v-else>コメント配信：{{ connectionStatus }}</XpStatusBar>
+        <XpStatusBar v-else>
+          <IconCheckCircle v-if="connectionStatus === '接続済み'" class="ui-icon icon-success" aria-hidden="true" />
+          <IconRefresh v-else-if="connectionStatus === '再接続中'" class="ui-icon icon-warning" aria-hidden="true" />
+          コメント配信：{{ connectionStatus }}
+        </XpStatusBar>
       </template>
     </XpWindow>
     <XpConfirmDialog v-if="pip && stream && confirmPlayerFullscreen" title="登壇者画面" confirm-label="全画面にする"
@@ -602,7 +619,7 @@ function removeComment(id: string) {
       <p>この画面を全画面表示にしますか？</p>
     </XpConfirmDialog>
     <XpDialog v-if="error" title="登壇者" @close="error = ''">
-      <p role="alert">{{ error }}</p>
+      <p role="alert"><IconError class="ui-icon icon-heading icon-danger" aria-hidden="true" /> {{ error }}</p>
     </XpDialog>
     <XpConfirmDialog v-if="confirmExit" title="退出の確認" confirm-label="退出する" @confirm="finishExit(true)"
       @cancel="finishExit(false)">

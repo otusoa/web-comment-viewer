@@ -1,5 +1,6 @@
 import vue from '@vitejs/plugin-vue'
 import VueRouter from 'vue-router/vite'
+import Icons from 'unplugin-icons/vite'
 import { defineConfig } from 'vite'
 import { resolve } from 'node:path'
 import { generateLicenses } from './scripts/generate-licenses.ts'
@@ -29,6 +30,7 @@ export default defineConfig({
       },
     }),
     vue(),
+    Icons({ compiler: 'vue3', autoInstall: false }),
     {
       name: 'spa-entry-pages',
       apply: 'build',

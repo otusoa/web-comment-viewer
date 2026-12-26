@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import IconComment from '~icons/fluent/comment-24-regular'
+import IconStop from '~icons/fluent/stop-24-regular'
+import IconPlay from '~icons/fluent/play-24-regular'
+import IconCheckmark from '~icons/fluent/checkmark-24-regular'
+import IconCopy from '~icons/fluent/copy-24-regular'
 import { ref } from 'vue'
 import { useIntervalFn, useTimeoutFn } from '@vueuse/core'
 import XpButton from './xp/XpButton.vue'
@@ -44,8 +49,8 @@ async function copyResult() {
     <legend>練習用コメント（このブラウザのみ）</legend>
     <form @submit.prevent="message.trim() ? emit('comment', message.trim()) : sendSample()">
       <input v-model="message" type="text" maxlength="25" aria-label="練習用コメント" placeholder="空欄ならサンプル" />
-      <XpButton icon="comment" type="submit">流す</XpButton>
-      <XpButton :icon="isActive ? 'stop' : 'play'" :aria-pressed="isActive" @click="isActive ? pause() : resume()">
+      <XpButton type="submit"><template #icon><IconComment /></template>流す</XpButton>
+      <XpButton :icon-tone="isActive ? 'danger' : 'success'" :aria-pressed="isActive" @click="isActive ? pause() : resume()"><template #icon><IconStop v-if="isActive" /><IconPlay v-else /></template>
         {{ isActive ? '自動再生を停止' : '3秒ごとに流す' }}
       </XpButton>
     </form>
@@ -58,7 +63,7 @@ async function copyResult() {
       </template>
     </dl>
     <p>時間と回数はこのページでの累計です。ブラウザ側の共有停止も終了回数に含まれる場合があります。</p>
-    <XpButton :icon="copied ? 'done' : 'copy'" :disabled="copying" @click="copyResult">{{ copied ? 'コピーしました' : '診断結果をコピー' }}</XpButton>
+    <XpButton :icon-tone="copied ? 'success' : undefined" :disabled="copying" @click="copyResult"><template #icon><IconCheckmark v-if="copied" /><IconCopy v-else /></template>{{ copied ? 'コピーしました' : '診断結果をコピー' }}</XpButton>
     <template v-if="manualCopy">
       <p role="status">自動でコピーできませんでした。下の診断結果を選択してコピーしてください。</p>
       <textarea readonly :value="manualCopy" aria-label="コピー用の診断結果" @focus="($event.target as HTMLTextAreaElement).select()" />

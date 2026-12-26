@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import IconError from '~icons/fluent/error-circle-24-regular'
+import IconArrow from '~icons/fluent/arrow-clockwise-24-regular'
 import { useHead } from '@unhead/vue'
 import { computed } from 'vue'
 import XpButton from './xp/XpButton.vue'
@@ -40,14 +42,14 @@ function reload() {
   <main class="desktop">
     <XpWindow :title="status ? `発表場 — エラー ${status}` : '発表場 — エラー'">
       <div class="message">
-        <span aria-hidden="true">×</span>
+        <IconError class="ui-icon icon-feedback icon-danger" aria-hidden="true" />
         <div>
           <h1>{{ message[0] }}</h1>
           <p>{{ message[1] }}</p>
         </div>
       </div>
       <div class="window-actions">
-        <XpButton v-if="!status || status >= 500 || status === 429" @click="reload">再読み込み</XpButton>
+        <XpButton v-if="!status || status >= 500 || status === 429" @click="reload"><template #icon><IconArrow /></template>再読み込み</XpButton>
         <XpButton @click="home">トップページへ戻る</XpButton>
       </div>
     </XpWindow>
@@ -60,18 +62,7 @@ function reload() {
   gap: var(--xp-space);
 }
 
-.message span {
-  flex: none;
-  width: 2.5rem;
-  height: 2.5rem;
-  border: 2px solid white;
-  border-radius: 50%;
-  background: radial-gradient(at 35% 20%, #ff9479, #e6250b 50%, #920000);
-  box-shadow: 1px 2px 3px #0005;
-  color: white;
-  text-align: center;
-  font: bold 2rem/2.5rem Arial, sans-serif;
-}
+
 
 h1 {
   margin: 0;

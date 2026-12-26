@@ -1,11 +1,18 @@
+<script setup lang="ts">
+import IconDocument from '~icons/fluent/document-24-regular'
+import IconGuide from '~icons/fluent/book-open-24-regular'
+import IconKey from '~icons/fluent/key-24-regular'
+import IconShield from '~icons/fluent/shield-24-regular'
+</script>
+
 <template>
   <footer class="taskbar">
     <nav aria-label="フッター">
-      <RouterLink to="/pub/license">ライセンス</RouterLink>
-      <RouterLink to="/pub/how">使い方・アプリ詳細</RouterLink>
-      <RouterLink to="/admin">管理者・共同ホストログイン</RouterLink>
+      <RouterLink to="/pub/license"><IconDocument class="ui-icon icon-control" aria-hidden="true" /> ライセンス</RouterLink>
+      <RouterLink to="/pub/how"><IconGuide class="ui-icon icon-control" aria-hidden="true" /> 使い方・アプリ詳細</RouterLink>
+      <RouterLink to="/admin"><IconKey class="ui-icon icon-control" aria-hidden="true" /> 管理者・共同ホストログイン</RouterLink>
       <a href="https://outline-wiki.pitamai.com/s/61d33545-e7d8-4a2f-9607-4a5b3e6e9660" target="_blank"
-        rel="noopener noreferrer">プライバシーポリシー</a>
+        rel="noopener noreferrer"><IconShield class="ui-icon icon-control" aria-hidden="true" /> プライバシーポリシー</a>
     </nav>
   </footer>
 </template>
@@ -24,6 +31,7 @@ nav {
 }
 
 a {
+  --icon-color: currentColor;
   padding: 0.35rem 1rem;
   border-radius: 3px;
   background: #ffffff16;

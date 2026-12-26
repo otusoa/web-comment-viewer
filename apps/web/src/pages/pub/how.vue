@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import IconComment from '~icons/fluent/comment-24-regular'
+import IconDesktop from '~icons/fluent/desktop-24-regular'
+import IconShield from '~icons/fluent/shield-24-regular'
+import IconInfo from '~icons/fluent/info-24-regular'
 import { ref } from 'vue'
 import XpWindow from '../../components/xp/XpWindow.vue'
 import XpTabs from '../../components/xp/XpTabs.vue'
@@ -30,6 +34,10 @@ useHead({
         <h1 class="title"><i>ようこそ！使い方の解説とこのアプリの詳細だよ</i></h1>
       </div>
       <XpTabs v-model="active" label="参加方法" :tabs="tabs">
+        <template #icon-participant><IconComment /></template>
+        <template #icon-presenter><IconDesktop /></template>
+        <template #icon-admin><IconShield /></template>
+        <template #icon-details><IconInfo /></template>
         <template #participant>
           <XpGroupBox legend="コメントを送る（参加者はこちら！）">
             <ol>
