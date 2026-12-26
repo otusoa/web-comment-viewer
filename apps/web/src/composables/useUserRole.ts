@@ -1,7 +1,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
-export type UserRole = 'admin' | 'operator' | 'cohost' | 'guest' | 'conflict' | 'loading'
+export type UserRole = 'admin' | 'operator' | 'cohost' | 'guest' | 'conflict' | 'loading' | 'unverified'
 
 const role = ref<UserRole>('loading')
 let activeRequest: AbortController | undefined
@@ -28,14 +28,14 @@ async function refreshUserRole() {
       return
     }
     if (!response.ok) {
-      role.value = 'guest'
+      role.value = 'unverified'
       return
     }
     const data = await response.json() as { role?: 'admin' | 'operator' | 'cohost' }
     if (signal.aborted) return
     role.value = data.role === 'admin' || data.role === 'operator' || data.role === 'cohost' ? data.role : 'guest'
   } catch {
-    if (!signal.aborted) role.value = 'guest'
+    if (!signal.aborted) role.value = 'unverified'
   } finally {
     if (activeRequest === controller) activeRequest = undefined
   }
@@ -54,7 +54,7 @@ export function useUserRole() {
   }
 
   function onReturn() {
-    if (document.visibilityState === 'visible' && !activeRequest) checkRole()
+    if (document.visibilityState === 'visible') checkRole()
   }
 
   watch(() => route.path, checkRole, { immediate: true })
@@ -79,6 +79,8 @@ export function useUserRole() {
         return '認証重複'
       case 'loading':
         return '確認中…'
+      case 'unverified':
+        return 'エラー！'
       default:
         return '一般'
     }

@@ -49,6 +49,7 @@ watch([() => route.path, retry], async ([path], _, onCleanup) => {
       return
     }
     if (response.status !== 401 && !response.ok) {
+      setUserRole('unverified')
       error.value = '運営者の認証状態を確認できませんでした。'
       return
     }
@@ -63,7 +64,10 @@ watch([() => route.path, retry], async ([path], _, onCleanup) => {
       await router.replace(target)
     }
   } catch {
-    if (!controller.signal.aborted) error.value = 'サーバーに接続できませんでした。'
+    if (!controller.signal.aborted) {
+      setUserRole('unverified')
+      error.value = 'サーバーに接続できませんでした。'
+    }
   } finally {
     if (!controller.signal.aborted) loading.value = false
   }
