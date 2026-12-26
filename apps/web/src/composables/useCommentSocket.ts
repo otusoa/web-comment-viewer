@@ -68,7 +68,7 @@ export function useCommentSocket(onComment: (comment: Comment) => void) {
       socket = undefined
       const terminal: Record<number, string> = {
         4001: '入室不可', 4003: '再入場が必要', 4004: '開催終了',
-        4005: '強制退室', 4006: '復帰期限切れ',
+        4005: '強制退室', 4006: '復帰期限切れ', 4007: '別の接続に引き継がれました',
       }
       if (terminal[event.code]) {
         disconnect()

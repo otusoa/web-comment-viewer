@@ -19,7 +19,7 @@ afterEach(() => {
 test('切断から30秒で予約を解放し、古い復帰要求を拒否する', () => {
   const first = peer()
   const expiresAt = Date.now() + 60000
-  const token = claimSlot(first, 'a', expiresAt)
+  const token = claimSlot(first, 'a', expiresAt)?.token
   presenterDisconnected(first, false)
   vi.advanceTimersByTime(29999)
   expect(presenterStatus(Date.now()).state).toBe('reconnecting')
@@ -34,10 +34,10 @@ test('切断から30秒で予約を解放し、古い復帰要求を拒否する
 test('期限直前に復帰した登壇者は元のタイマーで退室しない', () => {
   const first = peer()
   const expiresAt = Date.now() + 60000
-  const token = claimSlot(first, 'a', expiresAt)
+  const token = claimSlot(first, 'a', expiresAt)?.token
   presenterDisconnected(first, false)
   vi.advanceTimersByTime(29999)
-  expect(claimSlot(peer(), 'a', expiresAt, token)).toBe(token)
+  expect(claimSlot(peer(), 'a', expiresAt, token)?.token).toBe(token)
   vi.advanceTimersByTime(1)
   expect(presenterStatus(Date.now()).state).toBe('connected')
 })
@@ -53,11 +53,44 @@ test('復帰猶予中でも入場期限で枠を解放する', () => {
 test('切断中の強制退室を復帰時に通知する', () => {
   const first = peer()
   const expiresAt = Date.now() + 60000
-  const token = claimSlot(first, 'a', expiresAt)
+  const token = claimSlot(first, 'a', expiresAt)?.token
   presenterDisconnected(first, false)
   takePresenterForKick()
   const returning = peer()
   claimSlot(returning, 'a', expiresAt, token)
   expect(returning.send).toHaveBeenCalledWith(JSON.stringify({ type: 'player.kicked' }))
   expect(returning.close).toHaveBeenCalledWith(4005)
+})
+
+test('連続して引き継いでも古い接続の切断通知で登壇者枠を解放しない', () => {
+  const first = peer()
+  const second = peer()
+  const third = peer()
+  const joinedAt = Date.now()
+  const expiresAt = joinedAt + 60000
+  const token = claimSlot(first, 'a', expiresAt)?.token
+
+  vi.advanceTimersByTime(1000)
+  expect(claimSlot(second, 'a', expiresAt, token)).toEqual({ token, previousPeer: first })
+  expect(claimSlot(third, 'a', expiresAt, token)).toEqual({ token, previousPeer: second })
+  presenterDisconnected(first, true)
+  presenterDisconnected(second, false)
+  expect(presenterStatus(Date.now())).toEqual({
+    state: 'connected', joinedAt: new Date(joinedAt).toISOString(), elapsedSeconds: 1,
+  })
+  expect(takePresenterForKick()).toEqual({ peer: third })
+})
+
+test('セッションIDや復帰トークンが異なる接続には登壇者枠を引き継がない', () => {
+  const first = peer()
+  const otherSession = peer()
+  const wrongToken = peer()
+  const expiresAt = Date.now() + 60000
+  const token = claimSlot(first, 'a', expiresAt)?.token
+
+  expect(claimSlot(otherSession, 'b', expiresAt, token)).toBeUndefined()
+  expect(otherSession.close).toHaveBeenCalledWith(4006, 'Resume expired')
+  expect(claimSlot(wrongToken, 'a', expiresAt, 'invalid')).toBeUndefined()
+  expect(wrongToken.close).toHaveBeenCalledWith(4006, 'Resume expired')
+  expect(takePresenterForKick()).toEqual({ peer: first })
 })

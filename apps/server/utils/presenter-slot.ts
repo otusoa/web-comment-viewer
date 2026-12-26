@@ -62,16 +62,14 @@ export function claimSlot(peer: Peer, sessionId: string, expiresAt: number, toke
       }
       return
     }
-    if (current.peer) {
-      peer.close(4001, 'Player occupied')
-      return
-    }
+    const previousPeer = current.peer
     clearTimeout(current.timer)
+    current.timer = undefined
     current.deadline = undefined
     current.peer = peer
     current.refresh = refresh
     current.expiresAt = expiresAt
-    return current.token
+    return { token: current.token, previousPeer }
   }
   if (current) {
     peer.close(4001, 'Player occupied')
@@ -81,7 +79,7 @@ export function claimSlot(peer: Peer, sessionId: string, expiresAt: number, toke
     peer, sessionId, expiresAt, refresh, joinedAt: Date.now(),
     token: randomBytes(32).toString('base64url'),
   }
-  return slot.token
+  return { token: slot.token }
 }
 
 export function presenterDisconnected(peer: Peer, normal: boolean) {

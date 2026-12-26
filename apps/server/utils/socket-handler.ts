@@ -2,7 +2,7 @@ import { defineWebSocketHandler } from 'h3'
 import type { Hooks } from 'crossws'
 import { getCoHost } from './require-admin'
 import { getVenueSession } from './venue-cookie'
-import { attach, detach, sendToPeer, type Channel } from './socket-channels'
+import { attach, detach, disconnectReplacedPresenter, sendToPeer, type Channel } from './socket-channels'
 import { claimSlot } from './presenter-slot'
 import { z } from 'zod'
 
@@ -114,10 +114,12 @@ export function socketHandler(route: Exclude<Channel, 'cohost'>) {
           peer.close(venue.settings().isOpen ? 4003 : 4004)
           return
         }
-        const token = claimSlot(peer, session.id, session.expiresAt.getTime(), parsed.data.token,
+        const claim = claimSlot(peer, session.id, session.expiresAt.getTime(), parsed.data.token,
           () => entry()?.expiresAt.getTime())
-        if (!token) return
+        if (!claim) return
+        const { token, previousPeer } = claim
         joined = true
+        if (previousPeer && previousPeer !== peer) disconnectReplacedPresenter(previousPeer)
         attach(channel, peer, entryConnection())
         sendToPeer(channel, peer, { type: 'player.accepted', token })
       },
