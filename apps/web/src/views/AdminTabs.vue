@@ -9,6 +9,7 @@ import XpConfirmDialog from '../components/xp/XpConfirmDialog.vue'
 import XpGroupBox from '../components/xp/XpGroupBox.vue'
 import XpTabs from '../components/xp/XpTabs.vue'
 import { useAdminStats } from '../composables/useAdminStats'
+import { prepareEmergency, type EmergencyAction } from '../emergency'
 import { copyText } from '../copyText'
 import { invitation, rooms, type Room } from '../invitation'
 
@@ -79,6 +80,13 @@ const actions = computed(() => ({
   clear: ['弾幕を消去', '表示中および表示待ちの弾幕をすべて消去しますか？'],
 }))
 const pending = ref<keyof typeof actions.value>()
+let emergency: ReturnType<typeof prepareEmergency> | undefined
+
+function openEmergency(action: EmergencyAction) {
+  if (!emergencyEnabled.value) return
+  emergency = prepareEmergency(action, venue.value)
+  pending.value = action
+}
 const now = ref(performance.now())
 let receivedAt = performance.now()
 const timer = window.setInterval(() => { now.value = performance.now() }, 1000)
@@ -115,8 +123,8 @@ async function confirmAction() {
   if (!action) return
   if (action === 'logout') return emit('logout')
   if (action === 'pause' || action === 'resume' || action === 'clear') {
-    if (!emergencyEnabled.value) return
-    const { accessVersion } = venue.value
+    if (!emergencyEnabled.value || emergency?.action !== action || !emergency.isCurrent(venue.value)) return
+    const { accessVersion } = emergency
     await run(async () => {
       try {
         if (action === 'clear') await request('comments/clear', { accessVersion })
@@ -214,10 +222,10 @@ async function copyPin() {
       <XpGroupBox v-if="owner || !admin" legend="緊急操作">
         <p role="status">コメント受付　{{ connection !== '接続済み' ? '確認中' : !venue.isOpen ? '未開催' : venue.commentsPaused ? '停止中' : '受付中' }}</p>
         <div class="row">
-          <XpButton :disabled="!emergencyEnabled" @click="pending = venue.commentsPaused ? 'resume' : 'pause'">
+          <XpButton :disabled="!emergencyEnabled" @click="openEmergency(venue.commentsPaused ? 'resume' : 'pause')">
             {{ venue.commentsPaused ? '投稿を再開' : '投稿を停止' }}
           </XpButton>
-          <XpButton :disabled="!emergencyEnabled" @click="pending = 'clear'">弾幕を消去</XpButton>
+          <XpButton :disabled="!emergencyEnabled" @click="openEmergency('clear')">弾幕を消去</XpButton>
         </div>
       </XpGroupBox>
       <XpGroupBox legend="入場用PIN">
