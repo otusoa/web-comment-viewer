@@ -39,6 +39,10 @@ function disconnect(channel: Channel, peer: Peer, code = 4003) {
   peer.close(code)
 }
 
+export function disconnectReplacedPresenter(peer: Peer) {
+  disconnect('presenter', peer, 4007)
+}
+
 function endEntry(channel: 'participant' | 'presenter', peer: Peer, notice: VenueNotice) {
   // 通知を受信できなかった場合でも終了と再認証を区別できるようにする。
   try {

@@ -50,11 +50,12 @@ function currentSlot() {
   return slot
 }
 
-export function claimSlot(peer: Peer, sessionId: string, expiresAt: number, token?: string, refresh?: () => number | undefined) {
+export function claimSlot(peer: Peer, sessionId: string, expiresAt: number, token?: string, nextToken?: string, refresh?: () => number | undefined) {
   const current = currentSlot()
   if (token) {
-    if (!current || token !== current.token || current.sessionId !== sessionId) {
-      if (kicked.has(token)) {
+    if (!nextToken || token === nextToken || !current || current.sessionId !== sessionId ||
+      (token !== current.token && nextToken !== current.token)) {
+      if (kicked.has(token) || (nextToken && kicked.has(nextToken))) {
         peer.send(JSON.stringify({ type: 'player.kicked' }))
         peer.close(4005)
       } else {
@@ -62,16 +63,16 @@ export function claimSlot(peer: Peer, sessionId: string, expiresAt: number, toke
       }
       return
     }
-    if (current.peer) {
-      peer.close(4001, 'Player occupied')
-      return
-    }
+    const previousPeer = current.peer
+    // 応答が届かなかった場合も、同じ次回トークンで引き継ぎを再試行できる。
+    current.token = nextToken
     clearTimeout(current.timer)
+    current.timer = undefined
     current.deadline = undefined
     current.peer = peer
     current.refresh = refresh
     current.expiresAt = expiresAt
-    return current.token
+    return { token: current.token, previousPeer }
   }
   if (current) {
     peer.close(4001, 'Player occupied')
@@ -81,7 +82,7 @@ export function claimSlot(peer: Peer, sessionId: string, expiresAt: number, toke
     peer, sessionId, expiresAt, refresh, joinedAt: Date.now(),
     token: randomBytes(32).toString('base64url'),
   }
-  return slot.token
+  return { token: slot.token }
 }
 
 export function presenterDisconnected(peer: Peer, normal: boolean) {
@@ -97,9 +98,10 @@ export function presenterDisconnected(peer: Peer, normal: boolean) {
   }, current.deadline - Date.now())
 }
 
-export function cancelReservation(sessionId: string, token: string) {
+export function cancelReservation(sessionId: string, token: string, nextToken?: string) {
   const current = currentSlot()
-  if (!current || current.peer || current.sessionId !== sessionId || current.token !== token) return
+  if (!current || current.peer || current.sessionId !== sessionId ||
+    (current.token !== token && current.token !== nextToken)) return
   releaseSlot()
 }
 

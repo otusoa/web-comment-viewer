@@ -62,6 +62,7 @@ const { status: connectionStatus, admitted } = practice
 const deniedReason = computed(() => {
   if (connectionStatus.value === '入室不可') return 'ほかの人が入室中です！'
   if (connectionStatus.value === '復帰期限切れ') return '登壇枠の復帰期限が切れました。もう一度入室してください。'
+  if (connectionStatus.value === '別の接続に引き継がれました') return '登壇枠は別の接続に引き継がれました。'
   return ''
 })
 const player = ref<HTMLElement>()
