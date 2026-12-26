@@ -81,9 +81,11 @@ const actions = computed(() => ({
 }))
 const pending = ref<keyof typeof actions.value>()
 let emergency: ReturnType<typeof prepareEmergency> | undefined
+const emergencyCancelled = '開催状態が変更されたため、操作を中止しました。'
 
 function openEmergency(action: EmergencyAction) {
   if (!emergencyEnabled.value) return
+  if (error.value === emergencyCancelled) error.value = ''
   emergency = prepareEmergency(action, venue.value)
   pending.value = action
 }
@@ -114,6 +116,9 @@ watch([tab, () => venue.value.revision], () => {
   inviteFeedback.value = manualCopy.value = ''
   pin.value = ''
   feedback.value = ''
+  if (emergency && pending.value === emergency.action && !emergency.isCurrent(venue.value)) {
+    error.value = emergencyCancelled
+  }
   if (pending.value !== 'logout') pending.value = undefined
 })
 
@@ -123,7 +128,12 @@ async function confirmAction() {
   if (!action) return
   if (action === 'logout') return emit('logout')
   if (action === 'pause' || action === 'resume' || action === 'clear') {
-    if (!emergencyEnabled.value || emergency?.action !== action || !emergency.isCurrent(venue.value)) return
+    if (emergency?.action !== action) return
+    if (!emergency.isCurrent(venue.value)) {
+      error.value = emergencyCancelled
+      return
+    }
+    if (!emergencyEnabled.value) return
     const { accessVersion } = emergency
     await run(async () => {
       try {
