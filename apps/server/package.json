@@ -25,6 +25,6 @@
     "@types/better-sqlite3": "^9.6.0",
     "auth": "^1.7.30",
     "drizzle-kit": "^0.31.11",
-    "rolldown": "1.5.1"
+    "rolldown": "1.6.0"
   }
 }
