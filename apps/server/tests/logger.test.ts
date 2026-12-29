@@ -1,0 +1,118 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+
+const state = vi.hoisted(() => ({
+  stdout: [] as string[],
+  modules: [] as string[],
+  failure: '',
+  emit: vi.fn(),
+  stop: vi.fn(async () => {}),
+  shutdown: vi.fn(async () => {}),
+  startBuffer: vi.fn(),
+}))
+
+vi.mock('node:module', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:module')>()
+  const require = actual.createRequire(import.meta.url)
+  const { pino } = require('pino') as typeof import('pino')
+  return {
+    ...actual,
+    createRequire: () => (name: string) => {
+      state.modules.push(name)
+      if (name === 'pino') {
+        return { pino: (options: import('pino').LoggerOptions) => pino(options, { write: line => state.stdout.push(line) }) }
+      }
+      if (name === state.failure) throw new Error('private-initialization-error')
+      if (name === '@opentelemetry/sdk-logs') {
+        return {
+          LoggerProvider: class {
+            getLogger() {
+              if (state.failure === 'getLogger') throw new Error('private-initialization-error')
+              return { emit: state.emit }
+            }
+            shutdown = state.shutdown
+          },
+        }
+      }
+      return require(name)
+    },
+  }
+})
+
+vi.mock('../utils/bounded-logs.ts', () => ({
+  createBoundedLogs() {
+    state.startBuffer()
+    if (state.failure === 'worker') throw new Error('private-initialization-error')
+    return { canEmit: () => true, processor: {}, stop: state.stop, snapshot: () => ({}) }
+  },
+}))
+
+beforeEach(() => {
+  vi.resetModules()
+  vi.clearAllMocks()
+  state.stdout.length = 0
+  state.modules.length = 0
+  state.failure = ''
+  vi.stubEnv('LOG_LEVEL', 'trace')
+  vi.stubEnv('OTEL_LOGS_EXPORTER', 'otlp')
+  vi.stubEnv('OTEL_EXPORTER_OTLP_LOGS_ENDPOINT', 'http://localhost:4318/v1/logs')
+  vi.stubEnv('OTEL_EXPORTER_OTLP_LOGS_PROTOCOL', 'http/protobuf')
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
+})
+
+test('OTLPを無効にするとSDKとWorkerを起動せず、標準出力を維持する', async () => {
+  vi.stubEnv('OTEL_LOGS_EXPORTER', undefined)
+  const { logger, logProvider } = await import('../utils/logger.ts')
+  logger.info({ event: 'nitro.start' })
+  expect(logProvider).toBeUndefined()
+  expect(state.modules).toEqual(['pino'])
+  expect(state.startBuffer).not.toHaveBeenCalled()
+  expect(JSON.parse(state.stdout[0])).toMatchObject({ event: 'nitro.start', level: 30 })
+})
+
+test('投影済み属性と発生時刻を標準出力とSDKで共用する', async () => {
+  const { logger } = await import('../utils/logger.ts')
+  const projection = vi.spyOn(Object, 'getOwnPropertyDescriptor')
+  const secret = 'private-log-input'
+  const input = { event: 'ws.accepted', channel: 'presenter', reconnecting: true, err: new Error(secret), password: secret, msg: secret }
+  const severityNumbers = [1, 5, 9, 13, 17, 21]
+  const levels = ['trace', 'debug', 'info', 'warn', 'error', 'fatal'] as const
+  for (const [index, levelName] of levels.entries()) {
+    logger[levelName](input, secret)
+    const { msg, time, level, ...attributes } = JSON.parse(state.stdout[index])
+    expect(level).toBe((index + 1) * 10)
+    expect(attributes).toMatchObject({ event: 'ws.accepted', channel: 'presenter', reconnecting: true })
+    expect(state.emit.mock.calls[index][0]).toEqual({
+      body: msg, attributes, timestamp: Date.parse(time),
+      severityNumber: severityNumbers[index], severityText: levelName,
+    })
+  }
+  expect(projection.mock.calls.filter(([obj, key]) => obj === input && key === 'event')).toHaveLength(levels.length)
+  logger.warn({ event: secret }, secret)
+  expect(JSON.parse(state.stdout.at(-1)!)).toMatchObject({ event: 'log.unclassified' })
+  expect(JSON.stringify([state.stdout, state.emit.mock.calls])).not.toContain(secret)
+})
+
+test.each([
+  ['invalid_settings', ''],
+  ['initialization_failed', '@opentelemetry/sdk-logs'],
+  ['initialization_failed', 'worker'],
+  ['initialization_failed', 'getLogger'],
+])('OTLPの%sでも標準出力を維持する（失敗箇所 %s）', async (reason, failure) => {
+  state.failure = failure
+  if (!failure) vi.stubEnv('OTEL_EXPORTER_OTLP_LOGS_ENDPOINT', 'http://user:private-initialization-error@localhost/v1/logs')
+  const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true)
+  const { logger, logProvider, shutdownLogs } = await import('../utils/logger.ts')
+  logger.info({ event: 'nitro.start' })
+  await shutdownLogs()
+  expect(logProvider).toBeUndefined()
+  expect(stderr).toHaveBeenCalledWith(JSON.stringify({ event: 'otlp.initialization.failed', reason }) + '\n')
+  expect(JSON.stringify(stderr.mock.calls)).not.toContain('private-initialization-error')
+  expect(JSON.parse(state.stdout[0])).toMatchObject({ event: 'nitro.start', level: 30 })
+  expect(state.startBuffer).toHaveBeenCalledTimes(failure === 'worker' || failure === 'getLogger' ? 1 : 0)
+  expect(state.stop).toHaveBeenCalledTimes(failure === 'getLogger' ? 1 : 0)
+  expect(state.shutdown).toHaveBeenCalledTimes(failure === 'getLogger' ? 1 : 0)
+})

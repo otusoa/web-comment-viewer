@@ -29,7 +29,11 @@ test.each([
 })
 
 // pnpm test で生成した本番ビルドを一時DBで起動する。
-test.for([false, true])('本番の画面配信・入場・登壇・コメント・権限失効（Turnstile %s）', { timeout: 60000 }, async (enabled, t) => {
+test.for([
+  { enabled: false, sdkFailure: false },
+  { enabled: true, sdkFailure: false },
+  { enabled: false, sdkFailure: true },
+])('本番の画面配信・入場・登壇・コメント・権限失効（%j）', { timeout: 60000 }, async ({ enabled, sdkFailure }, t) => {
   const listener = createServer().listen(0, '127.0.0.1')
   await once(listener, 'listening')
   const address = listener.address()
@@ -44,7 +48,18 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   const authSecret = randomBytes(32).toString('hex')
   const encryptionKey = randomBytes(32).toString('hex')
   let logs = ''
-  const start = () => spawn(process.execPath, ['--import', preload, '.output/server/index.mjs'], {
+  const failSdk = 'data:text/javascript,' + encodeURIComponent(`
+    import { registerHooks } from 'node:module'
+    registerHooks({
+      resolve(specifier, context, nextResolve) {
+        if (specifier === '@opentelemetry/sdk-logs') throw new Error('SYNTHETIC_SDK_FAILURE_SECRET')
+        return nextResolve(specifier, context)
+      }
+    })
+  `)
+  const start = () => spawn(process.execPath, [
+    '--import', preload, ...(sdkFailure ? ['--import', failSdk] : []), '.output/server/index.mjs',
+  ], {
     cwd: new URL('../apps/server/', import.meta.url),
     windowsHide: true,
     env: {
@@ -55,6 +70,9 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
       DATABASE_URL: 'file:' + join(dir.path, 'test.sqlite'),
       BETTER_AUTH_URL: origin, BETTER_AUTH_SECRET: authSecret,
       VENUE_ENCRYPTION_KEY: encryptionKey,
+      OTEL_LOGS_EXPORTER: sdkFailure ? 'otlp' : 'none',
+      OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: 'http://127.0.0.1:4318/v1/logs',
+      OTEL_EXPORTER_OTLP_LOGS_PROTOCOL: 'http/protobuf',
     },
   })
   let server = start()
@@ -78,6 +96,10 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
     }, { timeout: 10000, interval: 100 })
   }
   await ready()
+  if (sdkFailure) {
+    await vi.waitFor(() => assert.match(logs, /"event":"otlp.initialization.failed","reason":"initialization_failed"/))
+    assert.doesNotMatch(logs, /SYNTHETIC_SDK_FAILURE_SECRET/)
+  }
 
   async function prepareLogin(): Promise<string> {
     const response = await fetch(origin + '/api/operator/prepare', { method: 'POST', headers: { origin } })
