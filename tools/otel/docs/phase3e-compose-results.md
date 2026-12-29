@@ -1,5 +1,23 @@
 # Phase 3-E：ローカルDocker Compose製品統合の検証
 
+## 2026-12-30の再検証
+
+Windows 11、Docker Desktop 29.10.2、Compose v5.8.1で、初期化コンテナを省いたCollectorイメージを検証した。Composeプロジェクトを分け、Collectorありの試験は既存の検証用ComposeとダミーSecretで行った。起動・実Grafana確認の手順は [ローカル運用ガイド](../README.md) を参照。
+
+| 試験 | 観測結果 |
+| --- | --- |
+| Collectorなし | cp-ltのみ起動。ヘルス200、`nitro.start` を標準出力で確認 |
+| Collectorあり | アプリのOTLPバッチが模擬下流の `/v1/logs` に到達。Collectorのホスト側ポート割当なし。実行ユーザーは `10001:10001` |
+| ソースからの起動 | `docker compose --profile otel up --build --wait` に検証用の上書きを適用し、両イメージのビルドと模擬下流への到達を確認。Collectorイメージ単体でも `docker run` でヘルス200 |
+| 受信認証 | 認証なし・誤認証は401。正認証では受信処理に進み、不正なテスト本文に400 |
+| Collector停止・再起動 | Collector停止中にアプリのヘルス200。Collectorを再起動し、Collectorのヘルス200を確認 |
+| 下流503 | アプリのヘルス200。Collectorが503を再試行し、永続キューに458バイトが残った |
+| WAL保持・再送 | `wal/` が0700、WALファイルが0600、いずれも所有者は10001:10001。アプリを停止して `down` 後も同じVolumeが残った。下流を200に戻してCollectorと模擬下流だけを再作成すると、2レコードが送信され、キューは0になった |
+| GHCRの公開 `latest` | Pull、Collectorなしでの起動とヘルス200を確認。OTLP有効化の試験では模擬下流への追加送信を確認できず。ローカル運用手順では現行ソースのComposeビルドを使用できる |
+| 実Grafana Cloud | 検証用Stackの接続設定とトークンが未提供のため未実施 |
+
+## 2026-12-29の初回検証
+
 Phase 3-Eの優先度1（ローカルCompose統合）の実装と検証記録。基準は `issue/poc-65` のHEAD `3520585` に本変更を加えた作業ツリー（未コミット）。Railway統合と実Grafana Cloudへの到達確認は対象外。
 
 ## 構成
@@ -33,21 +51,12 @@ Phase 3-Eの優先度1（ローカルCompose統合）の実装と検証記録。
 - 下流503（Grafana側障害）と `docker compose down` 時のWAL保持。Phase 1-Dの既存結果で代替
 - Railway mac-stageへの統合（Phase 3-Eの後続）
 
-## 再現
+## 現行の確認手順
 
-`PHASE3E_SECRET_DIR` にダミーSecret（Grafanaトークン1行・bcrypt形式のhtpasswd）を配置し、`PHASE3E_APP_AUTH` に `base64(cplt-app:<パスワード>)` を指定する。htpasswdは `docker run --rm httpd:2-alpine htpasswd -bnBC 10 cplt-app <パスワード>` で作れる。
+Grafanaへの到達確認は [ローカル運用ガイド](../README.md) の製品Composeで行う。初回検証で使用したダミーSecretと模擬下流の構成は [当時の検証結果と再現手順](https://github.com/otusoa/web-comment-viewer/blob/ab396464504ff196ebc279a5d86c130fc78c418a/tools/otel/docs/phase3e-compose-results.md) を参照。
 
-```powershell
-docker build -t cplt:phase3e .
-$env:PHASE3E_SECRET_DIR = '<ダミーSecretのディレクトリ>'
-$env:PHASE3E_APP_AUTH = '<base64(cplt-app:パスワード)>'
-$env:CP_LT_PORT = '18081'
-# Collectorなし（従来導入と同じ条件）
-docker compose -p phase3e-a -f compose.yaml -f tools/otel/validation/phase3e-compose-test.yaml up -d
-# Collectorあり
-$env:PHASE3E_OTLP = 'otlp'
-docker compose -p phase3e-b -f compose.yaml -f tools/otel/validation/phase3e-compose-test.yaml --profile otel up -d
-# 誤認証は PHASE3E_APP_AUTH を誤値にして cp-lt を --force-recreate
-# 後片付け
-docker compose -p phase3e-b -f compose.yaml -f tools/otel/validation/phase3e-compose-test.yaml --profile otel down -v
-```
+### Grafana Cloud実接続の試行
+
+`local-compose-20261229185849` では、アプリのヘルス200とCollectorの受信3件を確認した。Grafana CloudのゲートウェイはHTTP 401を返し、Collectorの送信成功は0件、失敗は3件だった。設定されたユーザー名がGrafana CloudのOTLP Instance IDの数字形式に一致していなかったため、修正後に再試行する。Exploreでの到達確認は保留。
+
+`local-compose-20261229190142` の再試行では、数字のOTLP Instance IDを実行時に指定した。このプロセス環境変数が `.env` のAccess Policy IDより優先された。Collectorは3件を受信し、Grafana Cloudの `/otlp/v1/logs` への送信成功3件、キュー0を確認した。同じサービスバージョンでGrafana Exploreを検索した結果、`nitro.start`、`venue.created`、`admin.created` の3件が表示された（利用者提供の画面で確認）。

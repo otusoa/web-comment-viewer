@@ -6,7 +6,7 @@ Collector Contrib 0.167.0をUID/GID `10001:10001` で実行する。送信キュ
 
 ### 起動とSecretの注入
 
-- **Compose**。[製品Compose](../../../compose.yaml) の `otel` プロファイルを使用する。`GRAFANA_CLOUD_INSTANCE_ID`、`GRAFANA_CLOUD_OTLP_ENDPOINT`、Grafanaトークンファイルのパス `CPLT_GRAFANA_TOKEN_FILE`、htpasswdファイルのパス `CPLT_OTLP_HTPASSWD_FILE` を指定する。両ファイルはホスト上でアクセスを制限し、実行UIDから読める権限にする。リポジトリルートで `docker compose -f compose.yaml --profile otel up -d` を実行すると、初期化コンテナが専用Volume内の `wal` を `10001:10001`・0700で用意する。監視プロセスは同じComposeネットワークに接続する。
+- **Compose**。[ローカル運用手順](../README.md) に従って `otel` プロファイルを使用する。専用Volumeが空のときは、DockerがCollectorイメージ内の `wal` を `10001:10001`・0700のままコピーする。監視プロセスは同じComposeネットワークに接続する。
 - **Railway**。同じYAMLを設定変数で渡せる。専用Volume、非公開ネットワーク、`/health`、Defaultのポート13133、上限付き `ON_FAILURE` を設定する。新規VolumeはPhase 1-Bで確認した方式で専用ディレクトリの権限だけ整え、Collectorを起動する前に降格する。 `GRAFANA_CLOUD_API_KEY` と `CPLT_OTLP_HTPASSWD` はCollectorサービスに限定したSealed Variableで注入し、送信先とインスタンスIDを別に設定する。この製品候補の設定注入方法はローカルで構文確認済み。Railway上では専用Volume、非root起動、上限付き再起動の既存PoC結果を参照する。
 - **交換**。Grafanaトークンは対象Stack・環境に限定したAccess Policyの `logs:write` のみを付与する。新しいトークンを注入し、同一Volume・同一ストレージパス・同一Exporter IDのまま再起動する。合成ログの到達と送信失敗の解消を確認してから旧トークンを失効させる。受信認証は新旧のユーザーを一時併存させ、切替確認後に旧ユーザーを除く。トークンやパスワードの値を設定ファイル、起動引数、診断ログへ出さない。
 

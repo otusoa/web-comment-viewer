@@ -714,7 +714,7 @@ Keep-Alive で次の投稿時に既存の接続を再利用できますが、待
 
 ### 可観測性（OpenTelemetry）
 
-Composeでは `otel` プロファイルでCollectorを追加できます。設定・認証、Railway向けビルド、検証手順は [Observabilityガイド](tools/otel/README.md) を参照してください。
+ローカルDocker Composeでは `otel` プロファイルでCollectorを追加できます。ソースからの起動、Secretの設定、Grafanaでの到達確認、WALの復旧手順は [Observabilityガイド](tools/otel/README.md) を参照してください。
 
 ## 既知の制約
 

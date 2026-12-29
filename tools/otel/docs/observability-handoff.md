@@ -2,7 +2,14 @@
 
 OpenCodeでこの作業を再開するときは、最初に [AGENTS.md](../../../AGENTS.md) とこのページを読む。開発状況と設計判断は [可観測性基盤｜製品化計画・PoC検証記録](https://outline-wiki.pitamai.com/doc/ke-guan-ce-xing-ji-pan-zhi-pin-hua-ji-hua-poc-jian-zheng-ji-lu-twQ9D0DBt9) と照合する。コードと試験は現行ブランチを確認してから扱う。
 
-## 再開地点
+## ローカル運用の再開地点
+
+- Docker Composeを第一の運用環境とする。製品Composeは `tools/otel/Dockerfile` からCollectorをビルドし、WALの初期化と設定ファイルの配置をイメージに含める。既存のPhase 1-D設定、Exporter ID、WALパスを使用する。
+- Collectorなし・あり、受信認証、模擬下流503、Volumeを保持した再作成後の再送は [Compose検証記録](phase3e-compose-results.md) を参照。
+- 検証用Grafana Cloud Stackには、数字のOTLP Instance IDを指定した再試行で3件の送信成功を確認し、利用者提供のGrafana Explore画面で同じ3件の表示も確認した。公開GHCRイメージを使う運用では、OTLP対応のタグで同じ手順を確認する。現時点のソースはComposeからローカルビルドできる。[ローカル運用手順](../README.md)
+- Railwayの計画と既存のPoC結果は履歴として参照する。
+
+## 2026-12-29時点の引き継ぎ記録
 
 - 2026-12-29、Phase 3-Eの優先度1（ローカルDocker Compose統合）を実装・検証し、コミット `dc9f9d3` としてpush済み。内容は [Phase 3-Eの検証記録](phase3e-compose-results.md) を参照。
 - 製品 `compose.yaml` に任意の `otel` プロファイルとしてCollector（Phase 1-D設定の再利用）とWAL初期化コンテナを追加した。既定のCollectorなし導入は変わらない。Collectorなし・あり・誤認証・停止復帰をローカルDockerで実測検証済み。

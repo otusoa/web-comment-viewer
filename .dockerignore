@@ -5,6 +5,7 @@ apps/web/public/licenses.json
 **/.nitro
 **/dist
 **/.env*
+**/.secret-*
 **/data
 **/*.sqlite*
 tools/danbench/.bin/
