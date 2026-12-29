@@ -1,5 +1,5 @@
 // 合成ログを OTLP/HTTP (JSON mapping) で送信するテスト用生成器。アプリのロガーは使わない。
-// 例: node tools/otel-poc/grafana-logs-gen.mjs http://127.0.0.1:4318 poc-run-1 30
+// 例: node tools/otel/validation/grafana-logs-gen.mjs http://127.0.0.1:4318 poc-run-1 30
 const endpoint = process.argv[2] ?? 'http://127.0.0.1:4318'
 const runId = process.argv[3] ?? `poc-${Date.now()}`
 const count = Number(process.argv[4] ?? 12)

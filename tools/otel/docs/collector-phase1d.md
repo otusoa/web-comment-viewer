@@ -6,13 +6,13 @@ Collector Contrib 0.167.0をUID/GID `10001:10001` で実行する。送信キュ
 
 ### 起動とSecretの注入
 
-- **Compose**。専用の既存Volumeを `CPLT_COLLECTOR_VOLUME` に指定する。マウント先に `wal` ディレクトリを用意し、所有者を `10001:10001`、モードを0700にする。 `GRAFANA_CLOUD_INSTANCE_ID`、`GRAFANA_CLOUD_OTLP_ENDPOINT`、Grafanaトークンファイルのパス `CPLT_GRAFANA_TOKEN_FILE`、htpasswdファイルのパス `CPLT_OTLP_HTPASSWD_FILE` を指定する。両ファイルはホスト上でアクセスを制限し、実行UIDから読める権限にする。 `docker compose -f tools/otel-poc/collector-phase1d.compose.yaml up -d` で起動する。Composeのプロジェクト内ネットワークに監視プロセスを接続する。
+- **Compose**。[製品Compose](../../../compose.yaml) の `otel` プロファイルを使用する。`GRAFANA_CLOUD_INSTANCE_ID`、`GRAFANA_CLOUD_OTLP_ENDPOINT`、Grafanaトークンファイルのパス `CPLT_GRAFANA_TOKEN_FILE`、htpasswdファイルのパス `CPLT_OTLP_HTPASSWD_FILE` を指定する。両ファイルはホスト上でアクセスを制限し、実行UIDから読める権限にする。リポジトリルートで `docker compose -f compose.yaml --profile otel up -d` を実行すると、初期化コンテナが専用Volume内の `wal` を `10001:10001`・0700で用意する。監視プロセスは同じComposeネットワークに接続する。
 - **Railway**。同じYAMLを設定変数で渡せる。専用Volume、非公開ネットワーク、`/health`、Defaultのポート13133、上限付き `ON_FAILURE` を設定する。新規VolumeはPhase 1-Bで確認した方式で専用ディレクトリの権限だけ整え、Collectorを起動する前に降格する。 `GRAFANA_CLOUD_API_KEY` と `CPLT_OTLP_HTPASSWD` はCollectorサービスに限定したSealed Variableで注入し、送信先とインスタンスIDを別に設定する。この製品候補の設定注入方法はローカルで構文確認済み。Railway上では専用Volume、非root起動、上限付き再起動の既存PoC結果を参照する。
 - **交換**。Grafanaトークンは対象Stack・環境に限定したAccess Policyの `logs:write` のみを付与する。新しいトークンを注入し、同一Volume・同一ストレージパス・同一Exporter IDのまま再起動する。合成ログの到達と送信失敗の解消を確認してから旧トークンを失効させる。受信認証は新旧のユーザーを一時併存させ、切替確認後に旧ユーザーを除く。トークンやパスワードの値を設定ファイル、起動引数、診断ログへ出さない。
 
 ### 最小の監視
 
-監視用の別プロセスから `http://collector:13133/health` と `http://collector:8888/metrics` を確認する。Railwayでは同じEnvironment内のCollectorのPrivate DNSを使う。このCompose構成は監視先を提供する。監視プロセスと通知先の導入は運用時に行う。
+監視用の別プロセスから `http://otel-collector:13133/health` と `http://otel-collector:8888/metrics` を確認する。Railwayでは同じEnvironment内のCollectorのPrivate DNSを使う。このCompose構成は監視先を提供する。監視プロセスと通知先の導入は運用時に行う。
 
 - ヘルス応答が途絶えたら、デプロイ状態、再起動履歴、Volumeのマウントを確認する。Railwayの `SUCCESS` 表示だけで稼働を判定しない。
 - ヘルスが正常でも、キューの `otelcol_exporter_queue_size / otelcol_exporter_queue_capacity` が増加し続ける場合は、標準エラーのExport失敗と下流の状態を確認する。`otelcol_exporter_enqueue_failed_log_records` の増加は投入失敗として扱い、再試行中のログと区別する。
@@ -35,7 +35,7 @@ Collector Contrib 0.167.0をUID/GID `10001:10001` で実行する。送信キュ
 
 ## Phase 3-Cのアプリ送信設定
 
-- `OTEL_LOGS_EXPORTER=otlp` と `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=http://collector:4318/v1/logs` を指定する。アプリは公式OTLP/HTTP Protobuf Exporterを使う。
+- `OTEL_LOGS_EXPORTER=otlp` と `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=http://otel-collector:4318/v1/logs` を指定する。アプリは公式OTLP/HTTP Protobuf Exporterを使う。
 - Basic認証は `OTEL_EXPORTER_OTLP_LOGS_HEADERS` または共通の `OTEL_EXPORTER_OTLP_HEADERS` で設定する。形式は `authorization=Basic%20<URLエンコードしたBase64値>`。Base64値は送信用のユーザー名とパスワードをコロンで結んだ値から作る。資格情報はアプリからCollectorへの受信用とし、Grafana送信トークンと分ける。
 - Compose Secretで渡す場合は、同じ形式の認証ヘッダー1行を収めたファイルをアプリだけにマウントし、`CPLT_OTLP_HEADERS_FILE` にそのパスを指定する。標準ヘッダー環境変数との併用、読み取り失敗、形式不正ではOTLPのみ無効になる。ファイルは起動時に読むため、交換後はアプリを通常の手順で再起動する。
 - SDKの公開コールバックには部分成功の拒否件数がない。`exporterSucceeded` はExporterが成功を返したバッチ内のレコード数として扱い、Collectorの全件受理やGrafana到達の確認には使わない。

@@ -3,7 +3,7 @@ FROM alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69
 
 RUN apk add --no-cache setpriv=2.40.4-r1
 COPY --from=collector /otelcol-contrib /otelcol-contrib
-COPY --chmod=0755 collector-railway-entrypoint.sh /usr/local/bin/collector-entrypoint
+COPY --chmod=0755 tools/otel/collector-railway-entrypoint.sh /usr/local/bin/collector-entrypoint
 # Windowsのチェックアウトでもシェバンを解釈できるようにする
 RUN sed -i 's/\r$//' /usr/local/bin/collector-entrypoint
 

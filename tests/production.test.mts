@@ -59,7 +59,7 @@ test.for([
       }
     })
   `)
-  const failWorker = new URL('../tools/otel-poc/worker-failure.mjs', import.meta.url).href
+  const failWorker = new URL('../tools/otel/validation/worker-failure.mjs', import.meta.url).href
   let collectorPort = 4318
   if (otlpFailure === 'unavailable') {
     const collector = createServer().listen(0, '127.0.0.1')

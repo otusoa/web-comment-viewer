@@ -1,13 +1,13 @@
 # CP-LT Observability ローカル引き継ぎ
 
-OpenCodeでこの作業を再開するときは、最初に [AGENTS.md](../../AGENTS.md) とこのページを読む。開発状況と設計判断は [可観測性基盤｜製品化計画・PoC検証記録](https://outline-wiki.pitamai.com/doc/ke-guan-ce-xing-ji-pan-zhi-pin-hua-ji-hua-poc-jian-zheng-ji-lu-twQ9D0DBt9) と照合する。コードと試験は現行ブランチを確認してから扱う。
+OpenCodeでこの作業を再開するときは、最初に [AGENTS.md](../../../AGENTS.md) とこのページを読む。開発状況と設計判断は [可観測性基盤｜製品化計画・PoC検証記録](https://outline-wiki.pitamai.com/doc/ke-guan-ce-xing-ji-pan-zhi-pin-hua-ji-hua-poc-jian-zheng-ji-lu-twQ9D0DBt9) と照合する。コードと試験は現行ブランチを確認してから扱う。
 
 ## 再開地点
 
 - 2026-12-29、Phase 3-Eの優先度1（ローカルDocker Compose統合）を実装・検証し、コミット `dc9f9d3` としてpush済み。内容は [Phase 3-Eの検証記録](phase3e-compose-results.md) を参照。
 - 製品 `compose.yaml` に任意の `otel` プロファイルとしてCollector（Phase 1-D設定の再利用）とWAL初期化コンテナを追加した。既定のCollectorなし導入は変わらない。Collectorなし・あり・誤認証・停止復帰をローカルDockerで実測検証済み。
 - Railway `mac-stage` 向けの [Phase 3-E適用計画](phase3e-railway-plan.md) を、GitHub `issue/poc-65` の `f78139f` とOutlineのPhase 1-B・1-D記録に照合して更新した。公式 Contrib 0.167.0には `/bin/sh` がないため、同じCollectorサービスに初期化ラッパーを持たせる。新規VolumeのWAL子ディレクトリだけを10001:10001・0700にしてから権限を落とす。
-- [Dockerfile](collector-railway.Dockerfile) と [起動スクリプト](collector-railway-entrypoint.sh) を追加し、固定したContrib 0.167.0とAlpineからローカルで `linux/amd64` ビルドを確認した。下流503で滞留させた合成ログは、SIGTERM・SIGINTそれぞれで終了コード0とgraceful shutdownを確認後、同じVolumeに再接続したCollectorから再送された。`POC_COLLECTOR_CONFIG` は復旧用に保持する。Grafana既存Sealedのトークンスコープと対象Stackは要確認。
+- [Dockerfile](../collector-railway.Dockerfile) と [起動スクリプト](../collector-railway-entrypoint.sh) を追加し、固定したContrib 0.167.0とAlpineからローカルで `linux/amd64` ビルドを確認した。下流503で滞留させた合成ログは、SIGTERM・SIGINTそれぞれで終了コード0とgraceful shutdownを確認後、同じVolumeに再接続したCollectorから再送された。`POC_COLLECTOR_CONFIG` は復旧用に保持する。Grafana既存Sealedのトークンスコープと対象Stackは要確認。
 - 配布準備はローカルビルドまで。配布先・公開範囲を決め、公開後のdigestでPullを確認する。依頼者の承認後にmac-stageの現状再照会と段階適用を行う。Collectorの終了猶予は30秒案。mac-stageでの権限・停止猶予・WAL再送、アプリ実ログのGrafana到達、HTTP・WebSocket・標準出力の継続は未検証。
 - 次のロードマップ項目は **Phase 4のSecurity-aware Logging設計**。認証、認可、セッション、運用操作、レート制限、Origin検証、WebSocket、インフラの各イベントについて、イベント名・Severity・許可属性・記録条件・機密情報の扱いを定義する。新しい実装フェーズは依頼範囲を確認して着手する。
 - Collectorから独立したPino標準出力、Allowlist投影、任意のOTLP、キュー上限、Nitro標準ライフサイクルを維持する。Phase 4では既存イベントと呼び出し箇所を先に棚卸しする。
@@ -40,25 +40,13 @@ Phase 3-Dの既存実行結果は `pnpm test` で17ファイル・82件成功、
 
 ## 実装と手順の参照先
 
-- [ログ投影](../../apps/server/utils/log-policy.ts)、[SDK初期化・標準出力・終了処理](../../apps/server/utils/logger.ts)、[有限キュー](../../apps/server/utils/bounded-logs.ts)、[Worker](../../apps/server/utils/otlp-worker.ts)、[Nitroフック](../../apps/server/plugins/logger.ts)
-- [Collector運用・認証設定](collector-phase1d.md)、[Collector YAML](collector-phase1d.yaml)、[検証用Collector Compose](collector-phase1d.compose.yaml)、[Phase 3-E Compose統合の検証](phase3e-compose-results.md)、[Phase 3-E Railway統合計画](phase3e-railway-plan.md)
-- [キューテスト](../../apps/server/tests/bounded-logs.test.ts)、[Exporterテスト](../../apps/server/tests/otlp-worker.test.ts)、[本番ビルド統合テスト](../../tests/production.test.mts)
+- [ログ投影](../../../apps/server/utils/log-policy.ts)、[SDK初期化・標準出力・終了処理](../../../apps/server/utils/logger.ts)、[有限キュー](../../../apps/server/utils/bounded-logs.ts)、[Worker](../../../apps/server/utils/otlp-worker.ts)、[Nitroフック](../../../apps/server/plugins/logger.ts)
+- [Collector運用・認証設定](collector-phase1d.md)、[Collector YAML](../collector-phase1d.yaml)、[Phase 3-E Compose統合の検証](phase3e-compose-results.md)、[Phase 3-E Railway統合計画](phase3e-railway-plan.md)
+- [キューテスト](../../../apps/server/tests/bounded-logs.test.ts)、[Exporterテスト](../../../apps/server/tests/otlp-worker.test.ts)、[本番ビルド統合テスト](../../../tests/production.test.mts)
 - [CP-LTの既存仕様・実装設計](https://outline-wiki.pitamai.com/doc/ke-guan-ce-xing-ji-pan-pinoopentelemetry-shi-yang-shi-zhuang-she-ji-mjkPQpvOrP)
 
 現行の送信経路は `OTEL_LOGS_EXPORTER=otlp` で有限キューを使う。`CPLT_OTLP_BUFFER=bounded` は必須ではない。HTTP/Protobufの送信先は `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` を優先し、共通の `OTEL_EXPORTER_OTLP_ENDPOINT` も使える。認証ヘッダーは標準OTel変数または `CPLT_OTLP_HEADERS_FILE`。両方式を併用すると外部送信は無効になる。旧PoC文書にある別経路、設定値、未確認表記は各試験時点の記録として扱う。
 
 ## 再検証コマンド
 
-基本の確認は `pnpm test`、`pnpm server:typecheck`、`pnpm exec tsc -p tests`。負荷・終了を再検証する場合は、Windows PowerShellからDockerのLinuxコンテナを使う。
-
-```powershell
-docker build --target build -t cplt:bounded-build .
-docker build -t cplt:bounded-logging .
-docker build -f tools/otel-poc/nitro-load.Dockerfile -t cplt:bounded-load .
-node --test tools/otel-poc/nitro-bounded-load.mts
-$env:POC_IMAGE = 'cplt:bounded-logging'
-node --test tools/otel-poc/docker-shutdown.mts
-Remove-Item Env:POC_IMAGE
-```
-
-Docker試験はローカルの隔離ネットワークと模擬受信器を使う。実運用Secretをテストや引き継ぎに載せない。旧PoCの大規模比較や本番相当ディスク枯渇試験は、具体的な必要性が出た場合に再評価する。
+基本の確認は `pnpm test`、`pnpm server:typecheck`、`pnpm exec tsc -p tests`。Collector統合を再検証するときは [Phase 3-E Compose統合の手順](phase3e-compose-results.md) を使用し、ローカルの隔離ネットワークと模擬受信器を使う。初期の負荷・終了試験は [再編前のGit履歴](https://github.com/otusoa/web-comment-viewer/tree/005020f1815f9319e83ef13173075b375aa6f592/tools) を参照する。

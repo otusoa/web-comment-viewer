@@ -53,7 +53,7 @@ services:
       CPLT_QUEUE_BYTES: ${CPLT_QUEUE_BYTES:-67108864}
       GOMEMLIMIT: 192MiB
     volumes:
-      - ./tools/otel-poc/collector-phase1d.yaml:/etc/otelcol-contrib/phase1d.yaml:ro
+      - ./tools/otel/collector-phase1d.yaml:/etc/otelcol-contrib/phase1d.yaml:ro
       - otel-collector-wal:/var/lib/otelcol
     secrets: [grafana_token, otlp_htpasswd]
 

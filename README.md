@@ -600,6 +600,7 @@ web-comment-viewer/
 ├── packages/
 │   └── shared/          # 共通型など
 ├── tests/               # テスト
+├── tools/otel/          # Collector設定、検証ツール、運用記録
 ├── Dockerfile
 ├── compose.yaml
 ├── .env.example
@@ -710,6 +711,10 @@ Windows と Linux で接続受付の挙動が異なるため、本番に近い�
 Node.js 本番サーバーでは、一斉投稿時の接続待ち行列の長さを 2,048 に指定し、HTTP Keep-Alive のアイドル時間を30秒に設定しています。
 実際に待機できる接続数は OS の上限にも依存します。接続待ち行列が埋まると、接続拒否や再送による遅延が発生する場合があります。
 Keep-Alive で次の投稿時に既存の接続を再利用できますが、待機中もソケットを使用します。
+
+### 可観測性（OpenTelemetry）
+
+Composeでは `otel` プロファイルでCollectorを追加できます。設定・認証、Railway向けビルド、検証手順は [Observabilityガイド](tools/otel/README.md) を参照してください。
 
 ## 既知の制約
 

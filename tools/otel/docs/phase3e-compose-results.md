@@ -4,7 +4,7 @@ Phase 3-Eの優先度1（ローカルCompose統合）の実装と検証記録。
 
 ## 構成
 
-製品 [compose.yaml](../../compose.yaml) に任意の `otel` プロファイルとしてCollectorを追加した。既定の `docker compose up` はcp-lt単体のまま変わりない。Collectorの設定は [Phase 1-DのYAML](collector-phase1d.yaml) をそのまま使う。
+製品 [compose.yaml](../../../compose.yaml) に任意の `otel` プロファイルとしてCollectorを追加した。既定の `docker compose up` はcp-lt単体のまま変わりない。Collectorの設定は [Phase 1-DのYAML](../collector-phase1d.yaml) をそのまま使う。
 
 - `otel-collector`：Contrib 0.167.0、UID/GID `10001:10001`、`on-failure:2`。WAL用の名前付きVolume `otel-collector-wal`、Compose Secrets（Grafanaトークン・htpasswd）。ポートはCompose内部ネットワークのみで外部に公開しない
 - `otel-collector-init`：プロファイル使用時に1回だけ実行し、WALディレクトリを `10001:10001`・0700で初期化する。Collectorは `service_completed_successfully` で待つ。再実行しても既存WALの権限を壊さない
@@ -14,7 +14,7 @@ Phase 3-Eの優先度1（ローカルCompose統合）の実装と検証記録。
 
 ## 検証
 
-2026-12-29、Windows 11 + Docker Desktop 29.10.2 / Compose v5.8.1。アプリはHEAD相当をローカルビルドした `cplt:phase3e` を使用（GHCRイメージのPullを含む起動は未確認）。Collectorの送信先は実Grafana Cloudの代わりに模擬OTLP受信器（[phase3e-mock-downstream.mjs](phase3e-mock-downstream.mjs)）、Secretsはダミー値。ダミーSecretには実運用の値を使っていない。
+2026-12-29、Windows 11 + Docker Desktop 29.10.2 / Compose v5.8.1。アプリはHEAD相当をローカルビルドした `cplt:phase3e` を使用（GHCRイメージのPullを含む起動は未確認）。Collectorの送信先は実Grafana Cloudの代わりに模擬OTLP受信器（[phase3e-mock-downstream.mjs](../validation/phase3e-mock-downstream.mjs)）、Secretsはダミー値。ダミーSecretには実運用の値を使っていない。
 
 | 試験 | 条件 | 結果 |
 | --- | --- | --- |
@@ -43,11 +43,11 @@ $env:PHASE3E_SECRET_DIR = '<ダミーSecretのディレクトリ>'
 $env:PHASE3E_APP_AUTH = '<base64(cplt-app:パスワード)>'
 $env:CP_LT_PORT = '18081'
 # Collectorなし（従来導入と同じ条件）
-docker compose -p phase3e-a -f compose.yaml -f tools/otel-poc/phase3e-compose-test.yaml up -d
+docker compose -p phase3e-a -f compose.yaml -f tools/otel/validation/phase3e-compose-test.yaml up -d
 # Collectorあり
 $env:PHASE3E_OTLP = 'otlp'
-docker compose -p phase3e-b -f compose.yaml -f tools/otel-poc/phase3e-compose-test.yaml --profile otel up -d
+docker compose -p phase3e-b -f compose.yaml -f tools/otel/validation/phase3e-compose-test.yaml --profile otel up -d
 # 誤認証は PHASE3E_APP_AUTH を誤値にして cp-lt を --force-recreate
 # 後片付け
-docker compose -p phase3e-b -f compose.yaml -f tools/otel-poc/phase3e-compose-test.yaml --profile otel down -v
+docker compose -p phase3e-b -f compose.yaml -f tools/otel/validation/phase3e-compose-test.yaml --profile otel down -v
 ```

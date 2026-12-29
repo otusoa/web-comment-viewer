@@ -1,6 +1,6 @@
 # Phase 3-E検証専用のCompose上書きファイル（製品構成には含めない）
 # 使い方（リポジトリルートから、PHASE3E_SECRET_DIR にダミーSecretを配置したディレクトリを指定）:
-#   docker compose -p phase3e -f compose.yaml -f tools/otel-poc/phase3e-compose-test.yaml --profile otel up -d
+#   docker compose -p phase3e -f compose.yaml -f tools/otel/validation/phase3e-compose-test.yaml --profile otel up -d
 #
 # - アプリはローカルビルドの cplt:phase3e を使う（GHCRイメージをPullしない）
 # - Collectorの送信先を実Grafana Cloudの代わりに模擬受信器へ向ける
@@ -31,7 +31,7 @@ services:
     restart: unless-stopped
     command: [node, /mock/phase3e-mock-downstream.mjs]
     volumes:
-      - ./tools/otel-poc/phase3e-mock-downstream.mjs:/mock/phase3e-mock-downstream.mjs:ro
+      - ./tools/otel/validation/phase3e-mock-downstream.mjs:/mock/phase3e-mock-downstream.mjs:ro
     environment:
       MODE: ${PHASE3E_DOWNSTREAM_MODE:-200}
 
