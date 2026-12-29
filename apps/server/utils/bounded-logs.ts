@@ -152,7 +152,11 @@ export function createBoundedLogs(report: (reason: string, totals: Record<string
       if (!active && !timer) schedule(10)
     },
     forceFlush() {
-      return flush(performance.now() + shutdownBudgetMillis)
+      const deadline = performance.now() + shutdownBudgetMillis
+      return flush(deadline).then(() => {
+        // 期限までに完了しなかった場合だけ失敗を通知する。best-effortのshutdownは変更しない。
+        if (!stopped && queue.length > 0) throw new Error('flush deadline exceeded')
+      })
     },
     shutdown() {
       if (drain) return drain

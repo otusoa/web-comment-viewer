@@ -39,7 +39,8 @@ type LogoutActor = { sessionId: string; actorId: string; actorRole: 'admin' | 'o
 
 export async function captureLogoutActor(event: H3Event): Promise<LogoutActor | undefined> {
   try {
-    const role = await getOperatorSession(event)
+    // ログアウト前の監査用確認ではセッションを更新しない。
+    const role = await getOperatorSession(event, undefined, { disableRefresh: true })
     const { sourceId, identity } = event.context
     if ((role === 'admin' || role === 'operator') && sourceId && identity) {
       return { sessionId: sourceId, actorId: identity.id, actorRole: role }

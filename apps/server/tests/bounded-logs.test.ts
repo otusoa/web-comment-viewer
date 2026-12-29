@@ -159,3 +159,26 @@ test('待機分の配送完了後はWorkerの終了に時間がかかっても�
     stopped: 0, exporterSucceeded: 1, records: 0, bytes: 0, shutdownTimedOut: false,
   })
 })
+
+test('forceFlushは完了すれば成功し、期限を過ぎて残っていれば拒否する', async () => {
+  const buffer = createBoundedLogs(vi.fn())
+  emit(buffer, '送信中')
+  await vi.advanceTimersByTimeAsync(10)
+  complete(0, 0)
+  await expect(buffer.processor.forceFlush()).resolves.toBeUndefined()
+  expect(buffer.snapshot()).toMatchObject({ records: 0, exporterSucceeded: 1 })
+
+  const now = vi.spyOn(performance, 'now')
+  let elapsed = 0
+  now.mockImplementation(() => elapsed)
+  emit(buffer, '未送信')
+  // 拒否の発生より先に期待値を取り付け、未ハンドル拒否を作らない。
+  const flushing = expect(buffer.processor.forceFlush()).rejects.toThrow('flush deadline exceeded')
+  elapsed = 1000
+  await vi.advanceTimersByTimeAsync(10)
+  await flushing
+  now.mockRestore()
+  complete(1, 0)
+  expect(buffer.snapshot()).toMatchObject({ records: 0 })
+  await buffer.stop()
+})

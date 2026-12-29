@@ -56,10 +56,14 @@ export function createRejectionLogs(emit: (record: RecordData, level: number) =>
   return {
     record(input: unknown, level: number) {
       try {
-        if (stopped) return
         const record = projectLog(input)
         const event = String(record.event)
         if (!Object.hasOwn(rejectionLevels, event) || rejectionLevels[event as keyof typeof rejectionLevels] !== level) return
+        if (stopped) {
+          // 集約停止後も、ドレイン中のリクエストが作った拒否記録はstdoutへ直接出す。
+          output(record, level)
+          return
+        }
         const now = performance.now()
         const expired = expire(now)
         const key = JSON.stringify([event, record.operation ?? null, record.reason ?? null, record.transport ?? null])

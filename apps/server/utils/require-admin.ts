@@ -3,7 +3,7 @@ import type { OperatorRole } from 'shared'
 import type { AdminStats } from 'shared'
 import { deniedOperatorAudit } from './operator-audit'
 
-export async function getAdminSession(event: H3Event, operation?: string) {
+export async function getAdminSession(event: H3Event, operation?: string, options?: { disableRefresh?: boolean }) {
   const auth = await event.context.auth
   if (!auth) throw new HTTPError({ status: 503 })
   if (!['GET', 'HEAD'].includes(event.req.method) &&
@@ -15,6 +15,8 @@ export async function getAdminSession(event: H3Event, operation?: string) {
   const { response, headers } = await auth.api.getSession({
     headers: event.req.headers,
     returnHeaders: true,
+    // 監査専用の照会ではセッションの有効期限延長とCookie更新を行わない。
+    ...(options?.disableRefresh ? { query: { disableRefresh: true } } : {}),
   })
   // 更新・失効時の Cookie を管理 API のレスポンスにも反映する。
   for (const cookie of headers.getSetCookie()) {
@@ -30,8 +32,8 @@ export function getCoHost(event: H3Event) {
   return event.context.venue.coHosts.find(getCookie(event, coHostCookie))
 }
 
-export async function getOperatorSession(event: H3Event, operation?: string): Promise<OperatorRole | undefined> {
-  const admin = await getAdminSession(event, operation)
+export async function getOperatorSession(event: H3Event, operation?: string, options?: { disableRefresh?: boolean }): Promise<OperatorRole | undefined> {
+  const admin = await getAdminSession(event, operation, options)
   const host = getCoHost(event)
   if (admin && host) throw new HTTPError({ status: 409 })
   if (admin) {

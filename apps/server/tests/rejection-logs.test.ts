@@ -113,6 +113,20 @@ test('並行到着・出力からの再入でもカウンターを失わない',
   expect(emit.mock.calls[1][0].count).toBe(100)
 })
 
+test('停止後も集約を経ずに拒否記録を直接出す', () => {
+  const emit = vi.fn()
+  const logs = createRejectionLogs(emit)
+  logs.record(input, 40)
+  logs.stop()
+  emit.mockClear()
+  logs.record(input, 40)
+  logs.record({ event: 'unknown.denied' }, 40)
+  logs.record(input, 20)
+  expect(emit).toHaveBeenCalledTimes(1)
+  expect(emit.mock.calls[0][0]).toMatchObject(input)
+  expect(emit.mock.calls[0][0]).not.toHaveProperty('aggregated')
+})
+
 test('出力・時計・タイマーの例外を隔離し、停止と再作成で状態を破棄する', () => {
   const emit = vi.fn(() => { throw Error('secret') })
   const logs = createRejectionLogs(emit)
