@@ -46,6 +46,7 @@ test('Docker OTLP shutdown', async t => {
 
   for (const [label, scenario] of Object.entries(scenarios)) {
     await t.test(label, async c => {
+      const termOnAdminLog = scenario.enabled && !scenario.requestBeforeTerm
       const app = `${network}-app-${label}`
       const rx = `${network}-rx-${label}`
       c.after(async () => { await Promise.allSettled([docker('rm', '-f', app), docker('rm', '-f', rx)]) })
@@ -54,6 +55,7 @@ test('Docker OTLP shutdown', async t => {
       try {
         await docker('run', '-d', '--name', app, '--network', network, ...mount,
           '-e', 'NODE_OPTIONS=--require=/poc/resources.mjs', '-e', 'LOG_LEVEL=debug',
+          '-e', `POC_TERM_ON_ADMIN_LOG=${Number(termOnAdminLog)}`,
           '-e', `OTEL_LOGS_EXPORTER=${scenario.enabled ? 'otlp' : 'none'}`,
           '-e', 'OTEL_EXPORTER_OTLP_ENDPOINT=http://receiver:4318', '-e', 'OTEL_EXPORTER_OTLP_TIMEOUT=5000',
           '-e', 'ADMIN_USERNAME=tester', '-e', `ADMIN_PASSWORD=${adminPassword}`,
@@ -69,7 +71,7 @@ test('Docker OTLP shutdown', async t => {
           const marker = label === 'E' ? /^received /m : /^response.close \d+ finished true$/m
           await waitFor(async () => marker.test(await docker('logs', rx)), '終了前のOTLP送信')
         }
-        await docker('kill', '--signal=TERM', app)
+        if (!termOnAdminLog) await docker('kill', '--signal=TERM', app)
         await waitFor(async () => (await docker('inspect', '-f', '{{.State.Status}}', app)) === 'exited', 'Node.js 終了')
       } finally {
         const logs = await Promise.allSettled([docker('logs', app), docker('logs', rx)])

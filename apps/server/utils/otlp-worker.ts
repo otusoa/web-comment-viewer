@@ -13,7 +13,7 @@ function runExporter() {
   const load = process.getBuiltinModule('node:module')!.createRequire(workerData.exporter)
   const { OTLPLogExporter }: typeof import('@opentelemetry/exporter-logs-otlp-proto') = load(workerData.exporter)
   const { resourceFromAttributes }: typeof import('@opentelemetry/resources') = load(workerData.resources)
-  const exporter = new OTLPLogExporter()
+  const exporter = new OTLPLogExporter({ timeoutMillis: workerData.timeoutMillis })
 
   parentPort!.on('message', ({ id, records }: Batch) => {
     const resources = new Map<WorkerRecord['resource'], ReadableLogRecord['resource']>()
@@ -28,13 +28,14 @@ function runExporter() {
   })
 }
 
-export function createOtlpWorker() {
+export function createOtlpWorker(options: { timeoutMillis?: number, onUnexpectedExit?: () => void } = {}) {
   const load = createRequire(import.meta.url)
   const worker = new Worker(`(${runExporter.toString()})()`, {
     eval: true,
     workerData: {
       exporter: load.resolve('@opentelemetry/exporter-logs-otlp-proto'),
       resources: load.resolve('@opentelemetry/resources'),
+      timeoutMillis: options.timeoutMillis,
     },
   })
   const pending = new Map<number, { done: (code: 0 | 1) => void; completion: Promise<void> }>()
@@ -46,6 +47,7 @@ export function createOtlpWorker() {
   worker.on('error', () => { stopped = true })
   worker.on('exit', () => {
     stopped = true
+    if (!stopping) options.onUnexpectedExit?.()
     for (const batch of pending.values()) batch.done(1)
   })
   worker.unref()

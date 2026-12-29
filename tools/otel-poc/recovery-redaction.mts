@@ -8,7 +8,7 @@ const endpoint = 'http://127.0.0.1:14320'
 const error = new Error('ERROR_MESSAGE')
 error.stack = 'ERROR_STACK'
 const fixture = {
-  event: 'poc.redaction',
+  event: 'nitro.start',
   request: { password: 'NESTED_PASSWORD', nested: { token: 'NESTED_TOKEN' } },
   entries: [{ cookie: 'ARRAY_COOKIE' }],
   headers: { Authorization: 'AUTH_HEADER' },
@@ -19,6 +19,8 @@ const fixture = {
 if (process.argv[2] === 'baseline') {
   const { logger, shutdownLogs } = await import('../../apps/server/utils/logger.ts')
   logger.info(fixture, fixture.msg)
+  logger.warn({ ...fixture, event: 'BODY_SECRET' }, 'BODY_SECRET')
+  logger.error({ event: 'nitro.close', get request() { throw new Error('この属性は読み取らない') } })
   await shutdownLogs()
 } else {
 const { pino } = createRequire(import.meta.url)('pino')
@@ -41,8 +43,12 @@ try {
   const originalOtlp = Object.keys(baseline.signatures)
   const markers = ['NESTED_PASSWORD', 'NESTED_TOKEN', 'ARRAY_COOKIE', 'AUTH_HEADER', 'BODY_SECRET', 'ERROR_MESSAGE', 'ERROR_STACK']
   const originalStdoutMarkers = markers.filter(marker => originalStdout.some(line => line.includes(marker)))
-  assert.deepEqual(originalStdoutMarkers, markers.slice(0, 5))
-  assert.deepEqual(originalOtlp, markers.slice(0, 5))
+  assert.deepEqual(originalStdoutMarkers, [])
+  assert.deepEqual(originalOtlp, [])
+  assert.match(originalStdout.join(''), /"event":"nitro.start"/)
+  assert.match(originalStdout.join(''), /"event":"log.unclassified"/)
+  assert.match(originalStdout.join(''), /"event":"nitro.close"/)
+  assert.ok(baseline.requests > 0)
 
   const projection = safeLog(fixture)
   const safeLogger = pino({}, { write: (line: string) => safeStdout.push(line) })

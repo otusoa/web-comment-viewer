@@ -44,6 +44,9 @@ createServer((req, res) => {
     const started = records.filter(record => record.includes('nitro.start')).length
     const closed = records.filter(record => record.includes('nitro.close')).length
     console.log('received', Date.now(), 'records', records.length, 'start', started, 'close', closed)
+    if (process.argv[3] === 'load') {
+      console.log('load', records.filter(record => record.includes('comments.cleared')).length)
+    }
     res.once('close', () => console.log('response.close', Date.now(), 'finished', res.writableFinished))
     if (mode === 'timeout') return
     if (mode === 'retry') {

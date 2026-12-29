@@ -1,0 +1,23 @@
+import { defineHandler, getQuery } from 'h3'
+import { setImmediate as yieldTurn } from 'node:timers/promises'
+import { logger } from '../../utils/logger'
+
+export default defineHandler(async (event) => {
+  const large = getQuery(event).large === '1'
+  const count = large ? 100_000 : 300_000
+  const payload = 'x'.repeat(large ? 16_384 : 256)
+  const cpuStart = process.cpuUsage()
+  const initial = process.memoryUsage()
+  const peak = { rss: initial.rss, heapUsed: initial.heapUsed, external: initial.external }
+  const started = performance.now()
+  for (let index = 0; index < count; index++) {
+    logger.info({ event: 'comments.cleared', payload }, payload)
+    if (index % 128 === 127) {
+      await yieldTurn()
+      const memory = process.memoryUsage()
+      for (const key of ['rss', 'heapUsed', 'external'] as const) peak[key] = Math.max(peak[key], memory[key])
+    }
+  }
+  const cpu = process.cpuUsage(cpuStart)
+  return { count, payloadBytes: payload.length, initial, peak, elapsedMs: performance.now() - started, cpuMs: (cpu.user + cpu.system) / 1000 }
+})
