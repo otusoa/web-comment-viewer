@@ -202,11 +202,61 @@ export function revokeVenueSockets(notice: VenueNotice) {
   }
 }
 
-export function closeSockets() {
-  resetPresenter()
-  for (const channel of Object.keys(channels) as Channel[]) {
-    for (const peer of channels[channel].keys()) disconnect(channel, peer, 1001)
+// player.join 前で接続Mapに未登録の登壇者Peer。クローズ・タイマー情報は持たない。
+const pendingPresenters = new Set<Peer>()
+const closingPeers: Peer[] = []
+
+// srvx・Nitroの5秒タイムアウトより前に残存ソケットを切断し、DBクローズまで完了させる。
+export const socketCloseGraceMs = 3_000
+let socketCloseTimer: ReturnType<typeof setTimeout> | undefined
+
+export function trackPendingPresenter(peer: Peer) {
+  // closeSockets開始後にupgradeが完了した接続も1001と強制切断の対象にする。
+  if (socketCloseTimer) {
+    closingPeers.push(peer)
+    peer.close(1001)
+    return
   }
+  pendingPresenters.add(peer)
+}
+
+export function untrackPendingPresenter(peer: Peer) {
+  pendingPresenters.delete(peer)
+}
+
+export function closeSockets() {
+  // 複数回呼ばれても1001送信や強制切断の予約が重複しないようにする。
+  if (socketCloseTimer) return
+  resetPresenter()
+  for (const peer of pendingPresenters) {
+    closingPeers.push(peer)
+    peer.close(1001)
+  }
+  pendingPresenters.clear()
+  for (const channel of Object.keys(channels) as Channel[]) {
+    for (const peer of channels[channel].keys()) {
+      closingPeers.push(peer)
+      disconnect(channel, peer, 1001)
+    }
+  }
+  if (!closingPeers.length) return
+  socketCloseTimer = setTimeout(() => {
+    socketCloseTimer = undefined
+    const targets = closingPeers.splice(0)
+    for (const peer of targets) {
+      // WebSocket.CLOSED (3) 以外はClose応答が返っていないため、公開APIのterminateで強制切断する。
+      if (peer.websocket?.readyState === 3) continue
+      try {
+        peer.terminate()
+      } catch {
+        logger.warn({ event: 'ws.terminate_failed', peerId: peer.id }, '接続の強制切断に失敗しました')
+        continue
+      }
+      logger.warn({ event: 'ws.force_closed', peerId: peer.id }, '応答しない接続を強制切断しました')
+    }
+  }, socketCloseGraceMs)
+  // 正常終了した場合にタイマーがプロセス終了を引き止めないようにする。
+  socketCloseTimer.unref?.()
 }
 
 export function kickPresenter() {

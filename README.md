@@ -265,7 +265,7 @@ docker compose pull
 docker compose up -d
 ```
 
-- イメージのタグは `.env` や環境変数 `CP_LT_IMAGE_TAG`（既定値 `latest`）で変更できます。本番環境では `CP_LT_IMAGE_TAG=1.6.0` のようにバージョンを固定することを推奨します。
+- イメージのタグは `.env` や環境変数 `CP_LT_IMAGE_TAG`（既定値 `latest`）で変更できます。本番環境では `CP_LT_IMAGE_TAG=1.10.1` のようにバージョンを固定することを推奨します。
 - ホスト側ポートは `CP_LT_PORT`（既定値 `8080`）で変更できます。リバースプロキシ背後でローカルホストのみに公開する場合は `CP_LT_PORT=127.0.0.1:8080` のように指定できます。
 - 停止・削除する場合は `docker compose down` を実行します（`-v` を付けない限り SQLite データは保持されます）。
 
@@ -273,14 +273,14 @@ docker compose up -d
 
 ```sh
 docker volume create cp-lt-local-data
-docker pull ghcr.io/otusoa/web-comment-viewer:1.6.0
+docker pull ghcr.io/otusoa/web-comment-viewer:1.10.1
 docker run -d \
   --name cp-lt-local \
   --restart unless-stopped \
   --env-file .env \
   -p 127.0.0.1:8080:3000 \
   -v cp-lt-local-data:/data \
-  ghcr.io/otusoa/web-comment-viewer:1.6.0
+  ghcr.io/otusoa/web-comment-viewer:1.10.1
 ```
 
 #### ローカルでDockerイメージをビルドして起動する場合
@@ -333,6 +333,26 @@ docker run -d --name cp-lt-local --env-file .env -p 127.0.0.1:8080:3000 -v cp-lt
 
 ### コンテナの操作
 
+#### Docker Compose
+
+```sh
+# ログを確認
+docker compose logs -f cp-lt
+
+# 停止
+docker compose stop cp-lt
+
+# 再開
+docker compose start cp-lt
+
+# 停止済みのコンテナを削除
+docker compose rm cp-lt
+```
+
+データは Compose のボリューム `cp-lt-data` に保存されます。
+
+#### Docker 単体
+
 ```sh
 # ログを確認
 docker logs -f cp-lt-local
@@ -379,7 +399,7 @@ CP-LTはDockerやRailwayなどの環境で運用できます。
 
 Dockerで本番環境を構築する場合は、GHCRの公開イメージ（`ghcr.io/otusoa/web-comment-viewer:<バージョン>`）を利用し、永続Volumeを用意してHTTPSリバースプロキシの背後で運用することを推奨します。
 
-- 本番環境では `latest` ではなく `1.6.0` のように**バージョンを固定**してください。
+- 本番環境では `1.10.1` のように**バージョンを固定**してください。
 - 公開イメージはPublicのため、Pull時に認証情報は不要です。
 - SQLiteのデータはコンテナ内の `/data` に保存されるため、名前付きVolumeを割り当てて永続化してください。
 - リバースプロキシ（CaddyやNginxなど）はWeb画面、API、WebSocketを同じ公開オリジンで提供し、`/ws` へのWebSocketアップグレードを適切に処理する必要があります。
@@ -401,15 +421,16 @@ docker compose up -d
 
 DBマイグレーションによる後方互換性が保証されない場合もあるため、アップデート前にSQLiteファイルをバックアップすることを推奨します。
 
-CP-LT は SQLite の WAL モードを使用しているため、稼働中のまま `cp-lt.sqlite` のみをコピーすると未反映の変更が欠落する恐れがあります。バックアップはコンテナを停止した状態で取得してください。
+CP-LT は SQLite の WAL モードを使用しています。強制終了などの後は、コンテナを停止していてもコミット済みの変更が `cp-lt.sqlite-wal` に残ることがあります。コンテナの停止を確認し、同じデータを使うプロセスがない状態で、`/data` の内容を新しいバックアップ先へまとめてコピーしてください。
 
 ```sh
 docker compose stop cp-lt
-docker compose cp cp-lt:/data/cp-lt.sqlite ./cp-lt.sqlite.bak
+mkdir ./cp-lt-backup
+docker compose cp cp-lt:/data/. ./cp-lt-backup/
 docker compose start cp-lt
 ```
 
-以前のバージョンへ戻す場合は、コンテナを停止した状態で `compose.yaml`（または `docker run`）のイメージタグを以前のバージョンに戻し、必要に応じてバックアップしたファイルをリストア（`cp-lt.sqlite-wal` / `cp-lt.sqlite-shm` が残っている場合は削除）したうえで再起動してください。
+以前のバージョンへ戻す場合は、コンテナを停止した状態で `compose.yaml`（または `docker run`）のイメージタグを以前のバージョンに戻してください。DBも戻す場合は、復元先の既存の `cp-lt.sqlite-wal` と `cp-lt.sqlite-shm` を取り除き、バックアップの `cp-lt.sqlite` と、存在する場合は同じバックアップの `cp-lt.sqlite-wal` を元の名前で同じディレクトリに復元してから起動してください。
 
 [Dockerによる本番導入手順](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/5pys55wq55kw5akd44g444gu5bco5ywl-DvQbW62lzu)
 

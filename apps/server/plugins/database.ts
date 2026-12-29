@@ -38,10 +38,13 @@ export default definePlugin((nitro) => {
     context.trustedOrigins = trustedOrigins
     context.venue = venue
   })
+  // HTTPサーバーが既存接続の終了を待つ間にソケットを閉じるため、close ではなく shutdown で実行する。
+  nitro.hooks.hook('shutdown', () => {
+    closeSockets()
+  })
   nitro.hooks.hook('close', async () => {
     clearInterval(cleanupTimer)
     unsubscribe()
-    closeSockets()
     await ready
     db.$client.close()
   })
