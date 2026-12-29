@@ -1,0 +1,24 @@
+services:
+  cp-lt:
+    volumes:
+      - .:/poc:ro
+    logging:
+      options:
+        max-size: "2m"
+        max-file: "4"
+
+  collector:
+    image: cplt:recovery-collector
+    build:
+      context: .
+      dockerfile: collector-portable.Dockerfile
+    command: ["--config=/etc/poc/filelog.yaml", "--config=/etc/poc/overrides.yaml"]
+    volumes:
+      - ./collector-separated.yaml:/etc/poc/filelog.yaml:ro
+      - ./recovery-filelog.yaml:/etc/poc/overrides.yaml:ro
+
+  backend:
+    image: node:24-bookworm-slim
+    command: ["node", "/poc/recovery-sink.mts"]
+    volumes: !override
+      - .:/poc:ro

@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "types": ["node"],
+    "paths": {
+      "pino": ["../../apps/server/node_modules/pino"]
+    }
+  },
+  "include": ["**/*.mts", "**/*.ts"]
+}
