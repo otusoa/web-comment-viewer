@@ -552,7 +552,9 @@ test.for([
   const requestUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
   const httpEvents = new Set(['admin.action.completed', 'admin.action.rejected', 'admin.action.failed', 'authz.access.denied', 'session.revoked', 'session.revoke.failed', 'auth.logout.succeeded', 'origin.rejected', 'rate_limit.blocked', 'turnstile.verification.rejected', 'turnstile.unavailable', 'venue.updated', 'cohost.changed', 'cohost.login', 'cohost.logout', 'comments.cleared', 'comments.acceptance_updated', 'player.kicked'])
   for (const record of records) {
-    if (httpEvents.has(String(record.event)) && record.aggregated !== true) {
+    // auth.login.rejectedはBA由来のみIDなし、CP-LT補完（cohost.login）だけtransport=httpでrequestIdを持つ。
+    const httpOrigin = httpEvents.has(String(record.event)) || (String(record.event) === 'auth.login.rejected' && record.transport === 'http')
+    if (httpOrigin && record.aggregated !== true) {
       assert.match(String(record.requestId), requestUuid, String(record.event))
     } else {
       assert.equal(record.requestId, undefined, String(record.event))
@@ -766,11 +768,19 @@ test.for([
   await request(clear, admin, { accessVersion }, 409)
   assert.equal((await venueState()).commentsPaused, false)
   for (const record of auditRecords()) {
-    if (httpEvents.has(String(record.event)) && record.aggregated !== true) assert.match(String(record.requestId), requestUuid, String(record.event))
+    // auth.login.rejectedはBA由来のみIDなし、CP-LT補完（cohost.login）だけtransport=httpでrequestIdを持つ。
+    const httpOrigin = httpEvents.has(String(record.event)) || (String(record.event) === 'auth.login.rejected' && record.transport === 'http')
+    if (httpOrigin && record.aggregated !== true) assert.match(String(record.requestId), requestUuid, String(record.event))
     else assert.equal(record.requestId, undefined, String(record.event))
   }
   assert.match(logs, /"event":"comments.cleared"/)
   assert.doesNotMatch(logs, /"role":/)
+  // HTTP管理操作の実行者は既存の認証コンテキストから確定した値だけを持つ。
+  for (const event of ['venue.updated', 'comments.acceptance_updated', 'comments.cleared', 'player.kicked', 'cohost.changed']) {
+    assert.ok(auditRecords().some(record => record.event === event && record.actorRole !== undefined), event)
+  }
+  // 共同ホストはactorRoleだけを持ち、Better AuthのユーザーIDを付けない。
+  assert.ok(auditRecords().some(record => record.event === 'comments.cleared' && record.actorRole === 'cohost' && record.actorId === undefined))
   assert.ok(auditRecords().some(record => record.event === 'comments.acceptance_updated' && record.commentsPaused === true && record.changed === false))
   assert.equal(logs.includes('共同ホストの投稿'), false)
   for (const value of [issued.pin, credentials.pin, host.split('=')[1], encryptionKey, authSecret]) {

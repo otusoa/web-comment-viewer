@@ -22,7 +22,7 @@ export function createCoHosts(db: ReturnType<typeof openDatabase>, read: () => t
   }
   reveal()
 
-  function change(revision: number, hours: number | 'untilClose' | null, requestId?: string) {
+  function change(revision: number, hours: number | 'untilClose' | null, requestId?: string, actor?: { actorId?: string; actorRole: 'admin' | 'operator' | 'cohost' }) {
     db.transaction(tx => {
       const current = read()
       if (current.revision !== revision || (hours === 'untilClose' && !current.isOpen)) {
@@ -39,7 +39,7 @@ export function createCoHosts(db: ReturnType<typeof openDatabase>, read: () => t
     })
     revokeCoHosts()
     statsChanged()
-    logger.info({ event: 'cohost.changed', hours, requestId }, '共同ホストの認証設定を更新しました')
+    logger.info({ event: 'cohost.changed', hours, requestId, ...actor }, '共同ホストの認証設定を更新しました')
     return reveal()
   }
 

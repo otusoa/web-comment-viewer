@@ -12,7 +12,8 @@ type Operation = typeof operatorOperations[keyof typeof operatorOperations]
   | typeof accountOperations[keyof typeof accountOperations] | 'session.list' | 'session.revoke'
   | 'operator.create' | 'password_reset.complete'
 
-function actor(event: H3Event) {
+// 既存の認証コンテキストから確定できる実行者だけを返し、共同ホストにはBetter Auth IDを付けない。
+export function operatorActor(event: H3Event) {
   const role = event.context.operator
   return {
     actorRole: role,
@@ -24,7 +25,7 @@ function actor(event: H3Event) {
 export function writeOperatorAudit(event: H3Event, logEvent: string, operation: string | undefined,
   attributes: { targetUserId?: string; reason?: string; scope?: string; transport?: string } = {}) {
   try {
-    logger.info({ event: logEvent, operation, ...actor(event), ...attributes,
+    logger.info({ event: logEvent, operation, ...operatorActor(event), ...attributes,
       ...(event.context.requestId ? { requestId: event.context.requestId } : {}),
     })
   } catch { /* ログ障害で操作結果を変えない。 */ }
@@ -64,7 +65,8 @@ export async function auditOperation<T>(event: H3Event, operation: Operation,
 export function deniedOperatorAudit(event: H3Event, origin = false, operation?: string) {
   try {
     if (event.req.method !== 'POST' ||
-        !['/api/admin/operators', '/api/admin/account', '/api/admin/sessions', '/api/operator/link'].includes(event.url.pathname)) return
+        !['/api/admin/operators', '/api/admin/account', '/api/admin/sessions', '/api/operator/link',
+          '/api/cohost/login', '/api/venue/enter'].includes(event.url.pathname)) return
     // 早期拒否では監査のためにbodyを読まず、未確定のoperationは省略する。
     writeOperatorAudit(event, origin ? 'origin.rejected' : 'authz.access.denied', operation, {
       reason: origin ? event.req.headers.get('origin') ? 'untrusted' : 'missing' : 'insufficient_permission', transport: 'http',

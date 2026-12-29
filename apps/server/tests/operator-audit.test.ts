@@ -1,6 +1,8 @@
 import { H3Event, HTTPError } from 'h3'
 import { afterEach, expect, test, vi } from 'vitest'
 import { auditOperation, deniedOperatorAudit } from '../utils/operator-audit'
+import pinHandler from '../routes/api/admin/pin.get'
+import cohostHandler from '../routes/api/admin/cohost.get'
 import { logger } from '../utils/logger'
 import { projectLog } from '../utils/log-policy'
 
@@ -77,6 +79,23 @@ test('認可や専用障害の所有箇所と重複せず、早期拒否のbody�
   expect(info).not.toHaveBeenCalled()
   deniedOperatorAudit(request, true)
   expect(info.mock.calls[0][0]).toMatchObject({ event: 'origin.rejected', reason: 'missing' })
+})
+
+test.each([
+  ['GET /api/admin/pin', pinHandler, 'venue.pin.view', (event: H3Event) => { event.context.venue = { reveal: () => ({ pin: '123456', revision: 1 }) } as never }],
+  ['GET /api/admin/cohost', cohostHandler, 'cohost.pin.view', (event: H3Event) => { event.context.venue = { coHosts: { reveal: () => ({ pin: 'ABCDEFGHIJKL', revision: 1, expiresAt: null }) } } as never }],
+])('%sは機密閲読として一度だけ記録し表示内容を出さない', async (label, handler, operation, setup) => {
+  const info = vi.mocked(logger.info).mockClear()
+  const [method, path] = label.split(' ')
+  const request = new H3Event(new Request('https://example.test' + path, { method }))
+  request.context.operator = 'admin'
+  request.context.identity = { id: 'admin', name: '管理者', username: 'admin' }
+  request.context.requestId = '11111111-1111-4111-8111-111111111111'
+  setup(request)
+  expect(handler(request)).toHaveProperty('pin')
+  expect(info).toHaveBeenCalledExactlyOnceWith({ event: 'admin.action.completed', operation, actorId: 'admin', actorRole: 'admin', requestId: '11111111-1111-4111-8111-111111111111' })
+  expect(JSON.stringify(info.mock.calls)).not.toContain('123456')
+  expect(JSON.stringify(info.mock.calls)).not.toContain('ABCDEFGHIJKL')
 })
 
 test('匿名の招待利用と共同ホストを運営者IDにしない', async () => {

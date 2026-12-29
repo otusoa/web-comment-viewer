@@ -24,7 +24,8 @@ export async function verifyTurnstile(event: H3Event, action: 'room_entry' | 'ad
   if (!config) return
   const origin = event.req.headers.get('origin')
   const token = event.req.headers.get('x-turnstile-token')
-  const operation = action === 'operator_register' ? 'operator.create' : action === 'operator_reset' ? 'password_reset.complete' : action === 'admin_login' ? 'login' : undefined
+  const operation = action === 'operator_register' ? 'operator.create' : action === 'operator_reset' ? 'password_reset.complete'
+    : action === 'admin_login' ? 'login' : action === 'cohost_login' ? 'cohost.login' : undefined
   const denied = () => {
     if (operation) writeOperatorAudit(event, 'turnstile.verification.rejected', operation, { reason: 'verification_rejected', transport: 'http' })
     return new HTTPError({ status: 403, message: 'Turnstile verification failed' })

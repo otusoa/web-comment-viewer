@@ -25,6 +25,28 @@ test('初回を即時出力し、60秒後に初回を除いた件数を出す', 
   expect(emit).toHaveBeenCalledTimes(3)
 })
 
+test('rate_limit.blockedの運用対象operationも同じ集約に乗る', () => {
+  const emit = vi.fn()
+  const logs = createRejectionLogs(emit)
+  const blocked = { event: 'rate_limit.blocked', operation: 'comments.post', transport: 'http', requestId: '11111111-1111-4111-8111-111111111111' }
+  for (const operation of ['cohost.login', 'venue.enter', 'comments.post']) {
+    logs.record({ ...blocked, operation }, 40)
+    logs.record({ ...blocked, operation }, 40)
+  }
+  // 資格情報拒否の補完（cohost.login）も既存のauth.login.rejected集約に乗る。
+  logs.record({ event: 'auth.login.rejected', operation: 'cohost.login', reason: 'invalid_credential', transport: 'http', requestId: blocked.requestId }, 20)
+  logs.record({ event: 'auth.login.rejected', operation: 'cohost.login', reason: 'invalid_credential', transport: 'http' }, 20)
+  expect(emit).toHaveBeenCalledTimes(4)
+  vi.advanceTimersByTime(60_000)
+  const summaries = emit.mock.calls.slice(4)
+  expect(summaries).toHaveLength(4)
+  expect(summaries.map(([record]) => [record.event, record.operation])).toEqual([
+    ['rate_limit.blocked', 'cohost.login'], ['rate_limit.blocked', 'venue.enter'], ['rate_limit.blocked', 'comments.post'],
+    ['auth.login.rejected', 'cohost.login'],
+  ])
+  for (const [record] of summaries) expect(record).toEqual({ event: expect.any(String), operation: expect.any(String), reason: record.event === 'auth.login.rejected' ? 'invalid_credential' : undefined, transport: 'http', aggregated: true, count: 1, windowSeconds: 60, msg: expect.any(String) })
+})
+
 function fill(logs: ReturnType<typeof createRejectionLogs>) {
   const operations = ['operator.create', 'operator.suspend', 'operator.restore', 'operator.delete', 'invitation.issue', 'invitation.revoke', 'password_reset.issue', 'password_reset.revoke', 'password_reset.complete', 'venue.pin.view', 'cohost.pin.view', 'session.list', 'operator.list', 'account.password.update', 'account.name.update', 'session.revoke']
   for (const operation of operations) for (const reason of ['missing', 'untrusted']) for (const transport of ['http', 'websocket']) logs.record({ event: 'origin.rejected', operation, reason, transport }, 40)

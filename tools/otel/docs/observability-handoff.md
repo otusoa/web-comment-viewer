@@ -63,6 +63,21 @@ OpenCodeでこの作業を再開するときは、最初に [AGENTS.md](../../..
 
 残る範囲はWebSocket監査、その他の専用管理イベントへのactor付与、保存先の閲覧監査機能など。HTTPログの実Grafana到達・今回差分のLinux/Docker試験は未実施。Outline・Railway・productionは更新せず、commit/pushもしない。
 
+### HTTP監査ログの拒否補完とactor付与（2026-12-30）
+
+第3段階として、レビューで確認されたHTTP拒否の記録漏れと実行者情報の欠落を確定契約の範囲内で埋めた。WebSocket監査とそのrequestId伝播は引き続き後続工程。
+
+- 機密閲読の記録：`GET /api/admin/pin`（venue.pin.view）と `GET /api/admin/cohost`（cohost.pin.view）が結果を確定して返した時点で `admin.action.completed` を一度だけ出す。表示内容（PIN本体）はログへ渡さない。
+- レート制限・Origin拒否の補完：`cohost.login`・`venue.enter` のPIN試行制限適用（429）を `rate_limit.blocked`、`comments.post` のOrigin拒否・1秒制限を `origin.rejected`・`rate_limit.blocked`、`cohost/logout`・`presenter/leave`・`operator/prepare` のOrigin拒否を `origin.rejected`（leave・prepareはoperation省略）でそれぞれ拒否確定地点に記録。既存の判定・応答は無変更。
+- 共同ホストPIN不一致（PIN_INVALID・401）は排他的に識別できる補完拒否として `auth.login.rejected`（operation=cohost.login、reason=invalid_credential、transport=http、requestId付き）で記録し、60秒集約に乗せる。BA由来のIDなし記録との区別はtransportの有無で行う。PIN_REQUIRED（未入力）は記録しない。これに合わせ、`/api/cohost/login`・`/api/venue/enter` のOrigin拒否も共通検証の `deniedOperatorAudit` 対象パスへ追加した。
+- Turnstile検証拒否のoperation変換に `cohost.login` を追加し、共同ホスト経路の検証拒否・サービス障害を記録できるようにした。
+- 実行者の補完：`venue.updated`・`comments.acceptance_updated`・`comments.cleared`・`player.kicked`・`cohost.changed` に、既存の認証コンテキスト（`event.context.operator` と `identity`）から確定できる `operatorActor`（actorRole、admin/operatorのみactorId）を渡す。共同ホストはactorRoleのみでBetter Auth IDを付けず、推測補完・フロー変更は行わない。旧 `role` 属性は入力からも除去した。
+- 本番統合テストのrequestId契約を更新（BA由来はIDなし、CP-LT補完はtransport=httpでrequestIdを持つ）し、上記イベントのactorRole=adminを検証するアサーションを追加した。
+
+追加テストは `turnstile-audit.test.ts`（cohost_login検証拒否・秘密鍵非出力）、`origin-common-path.test.ts`（共通Origin検証を経た2経路の拒否）、`rejection-route-logs.test.ts`（各拒否の一度だけの記録・応答不変・秘密情報非出力）、`rejection-logs.test.ts`（cohost.login・venue.enter・comments.postの集約）。
+
+検証時の注意：本番イメージには `tools/otel/validation` が含まれず、`check.sh` は `tests/` しかマウントしないため、イメージ内の `pnpm exec vitest run` では production.test の `otlpFailure:"worker"` 構成だけが起動前に失敗する（`--import` の読み込みエラー）。`tools/` を追加マウントすると全構成が成功する。Windows ホストでの `pnpm test` と、Linux コンテナでの型検査・全テスト・本番コンテナの起動とヘルスチェックは今回の差分で全て成功済み。
+
 ### 決定事項
 
 - `requestId` を採用する。Nitro の既存 `request` フックでサーバー側が UUID を一度生成し、H3 の `event.context.requestId` から取得する方式をHTTP向けに実装した。クライアント提供のヘッダーや本文の値は採用しない。WebSocket監査への伝播は未実装。
@@ -203,7 +218,7 @@ connection.rejected、rate_limit.check、origin.checkは採用しない。拒否
 | ws.authorization.revoked | W・登録済み接続の権限喪失 | channel、reason=session_revoked/venue_permission_revoked/authorization_changed、transport=websocket | 否 |
 | auth.login.succeeded | I・username afterで成功returnedとnewSession.user確認 | A（admin/operatorのみ）、operation=login。H3との対応を確認できないHookではRなし | 否 |
 | auth.logout.succeeded | I・事前認証済み対象のDB不在確認 | A（admin/operatorのみ）、R、operation=logout | 否 |
-| auth.login.rejected | D・BA既知固定文、または排他的に識別できる補完拒否 | operation=login、reason=invalid_credential。BA由来はA/T/R/transportなし。CP-LT補完のみ直接HTTPのR・transport=httpを許可 | 対象 |
+| auth.login.rejected | D・BA既知固定文、または排他的に識別できる補完拒否 | operation=login/cohost.login、reason=invalid_credential。BA由来はA/T/R/transportなし。CP-LT補完（共同ホストのPIN不一致）のみ直接HTTPのR・transport=httpを許可 | 対象 |
 | auth.backend.failed | E・BA既知のセッション読取/削除障害、確認済み基盤障害 | reason=session_read_failed/session_delete_failed/authentication_failed。BA由来A/T/Rなし。未照合メッセージは破棄 | 否 |
 | authz.access.denied | W・重要操作の権限拒否 | A、R、operation=下記権限制御表、reason=insufficient_permission、transport=http | 対象 |
 | session.revoked | I・明示的失効確定 | A（admin/operator）、T、R、operation=session.revoke/session.revoke_all/session.revoke_others、scope=single/all/others（operationと対応必須） | 否 |

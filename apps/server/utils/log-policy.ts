@@ -101,7 +101,7 @@ const policies: Record<keyof typeof messages, readonly [number, Fields]> = {
   'ws.authorization.revoked': [40, { channel, reason: oneOf('session_revoked', 'venue_permission_revoked', 'authorization_changed'), transport: oneOf('websocket') }],
   'auth.login.succeeded': [30, { ...actor, operation: oneOf('login') }],
   'auth.logout.succeeded': [30, { ...actor, ...request, operation: oneOf('logout') }],
-  'auth.login.rejected': [20, { operation: oneOf('login'), reason: oneOf('invalid_credential'), transport: oneOf('http'), ...request }],
+  'auth.login.rejected': [20, { operation: oneOf('login', 'cohost.login'), reason: oneOf('invalid_credential'), transport: oneOf('http'), ...request }],
   'auth.backend.failed': [50, { reason: oneOf('session_read_failed', 'session_delete_failed', 'authentication_failed') }],
   'authz.access.denied': [40, { ...sharedActor, ...request, operation: oneOf(...authzOperations), reason: oneOf('insufficient_permission'), transport: oneOf('http') }],
   'session.revoked': [30, { ...sessionFields, scope: oneOf('single', 'all', 'others') }],
