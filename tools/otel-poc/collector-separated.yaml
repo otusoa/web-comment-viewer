@@ -1,0 +1,70 @@
+extensions:
+  file_storage:
+    directory: /var/lib/otelcol
+    fsync: true
+
+receivers:
+  filelog:
+    include: ["/input/*-json.log", "/input/*-json.log.[0-9]*"]
+    start_at: beginning
+    storage: file_storage
+    include_file_name: false
+    retry_on_failure:
+      enabled: true
+      max_elapsed_time: 0s
+    operators:
+      - type: json_parser
+        parse_to: attributes.docker
+        on_error: drop_quiet
+        timestamp:
+          parse_from: attributes.docker.time
+          layout_type: gotime
+          layout: "2006-01-02T15:04:05.999999999Z07:00"
+      - type: filter
+        expr: 'attributes.docker.stream != "stdout" || !(attributes.docker.log matches "^\\{")'
+      - type: json_parser
+        parse_from: attributes.docker.log
+        parse_to: attributes.pino
+        on_error: drop_quiet
+
+processors:
+  filter:
+    logs:
+      log_record:
+        - 'not IsString(attributes["pino"]["event"])'
+  transform:
+    error_mode: propagate
+    log_statements:
+      - set(log.body, log.attributes["pino"]["event"])
+      - set(log.severity_number, SEVERITY_NUMBER_TRACE) where log.attributes["pino"]["level"] == 10
+      - set(log.severity_number, SEVERITY_NUMBER_DEBUG) where log.attributes["pino"]["level"] == 20
+      - set(log.severity_number, SEVERITY_NUMBER_INFO) where log.attributes["pino"]["level"] == 30
+      - set(log.severity_number, SEVERITY_NUMBER_WARN) where log.attributes["pino"]["level"] == 40
+      - set(log.severity_number, SEVERITY_NUMBER_ERROR) where log.attributes["pino"]["level"] == 50
+      - set(log.severity_number, SEVERITY_NUMBER_FATAL) where log.attributes["pino"]["level"] == 60
+      - keep_keys(log.attributes, [])
+      - set(resource.attributes["service.name"], "cp-lt")
+
+exporters:
+  otlphttp:
+    endpoint: ${env:POC_OTLP_ENDPOINT}
+    compression: none
+    timeout: 3s
+    sending_queue:
+      storage: file_storage
+      sizer: items
+      queue_size: 10000
+      num_consumers: 1
+    retry_on_failure:
+      enabled: true
+      initial_interval: 1s
+      max_interval: 5s
+      max_elapsed_time: 0s
+
+service:
+  extensions: [file_storage]
+  pipelines:
+    logs:
+      receivers: [filelog]
+      processors: [filter, transform]
+      exporters: [otlphttp]

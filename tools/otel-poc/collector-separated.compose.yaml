@@ -1,0 +1,45 @@
+services:
+  cp-lt:
+    image: ${POC_IMAGE:-cplt:collector-poc}
+    environment:
+      ADMIN_USERNAME: tester
+      ADMIN_PASSWORD: collector-poc-local-only
+      BETTER_AUTH_URL: http://localhost:3000
+      BETTER_AUTH_SECRET: collector-poc-local-auth-secret-000000
+      VENUE_ENCRYPTION_KEY: "abababababababababababababababababababababababababababababababab"
+      OTEL_LOGS_EXPORTER: none
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  collector:
+    profiles: [collector]
+    image: otel/opentelemetry-collector-contrib:0.140.0
+    command: ["--config=/etc/otelcol/collector.yaml"]
+    user: "0:0"
+    cap_drop: [ALL]
+    cap_add: [DAC_READ_SEARCH]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      POC_OTLP_ENDPOINT: ${POC_OTLP_ENDPOINT:-http://backend:4318}
+    volumes:
+      - ./collector-separated.yaml:/etc/otelcol/collector.yaml:ro
+      - type: bind
+        source: ${POC_LOG_DIR:-/missing-cp-lt-log-dir}
+        target: /input
+        read_only: true
+        bind:
+          create_host_path: false
+      - collector-data:/var/lib/otelcol
+
+  backend:
+    profiles: [backend]
+    image: otel/opentelemetry-collector:0.140.0
+    command: ["--config=/etc/otelcol/collector.yaml"]
+    volumes:
+      - ./collector.yaml:/etc/otelcol/collector.yaml:ro
+
+volumes:
+  collector-data:
