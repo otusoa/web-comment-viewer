@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.11.0](https://github.com/otusoa/web-comment-viewer/compare/v1.10.1...v1.11.0) (2026-12-29)
+
+
+### Features
+
+* **invitation:** PIN付き招待リンクからの自動入場を追加 ([996f765](https://github.com/otusoa/web-comment-viewer/commit/996f7650dc4d31af2b7f124f9b28a06ffe267127))
+
+
+### Bug Fixes
+
+* **deps:** update dependency h3 to v2.1.2 ([#35](https://github.com/otusoa/web-comment-viewer/issues/35)) ([a64de1a](https://github.com/otusoa/web-comment-viewer/commit/a64de1ab4463f5dac65db63d873f112f595bd1a0))
+* **server:** Graceful Shutdown時のWebSocket残留による停止遅延を解消 ([7320fb6](https://github.com/otusoa/web-comment-viewer/commit/7320fb6c7dae917edb57272c18819792a12be3b5))
+* **server:** player.join前の未登録WebSocketも終了時の強制切断対象にする ([0a0efdf](https://github.com/otusoa/web-comment-viewer/commit/0a0efdf83527e5afbcfb79b04ad226d32f4d0c5c))
+* **server:** 応答しないWebSocketを期限付きで強制切断する処理を追加 ([26661fc](https://github.com/otusoa/web-comment-viewer/commit/26661fc6ce75b65a3d18167862a1dfd09932ef45))
+* **server:** 終了時のWebSocket切断をcloseフックからshutdownフックへ移動 ([a342f82](https://github.com/otusoa/web-comment-viewer/commit/a342f820ed7dd8e0c5c5b28f8cf0b2930f522d24))
+* **socket-channels:** WebSocket の強制切断に失敗した接続にはws.terminate_failed だけを記録し、後続の接続も処理します。回帰テストを追加 ([ce414d3](https://github.com/otusoa/web-comment-viewer/commit/ce414d32691851c8574226146ba4d39687258529))
+
 ## [1.10.1](https://github.com/otusoa/web-comment-viewer/compare/v1.10.0...v1.10.1) (2026-12-26)
 
 
