@@ -200,10 +200,14 @@ importers:
       vitest:
         specifier: ^5.1.2
 <<<<<<< HEAD
+<<<<<<< HEAD
         version: 5.1.2(@types/node@24.19.5)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(sass@2.3.0)(tsx@4.23.16))
 =======
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(sass@2.1.0)(tsx@4.23.16))
 >>>>>>> 5f9ecf5 (fix(logs): PoCを実施。なおうまくいってない模様)
+=======
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(sass@2.1.0)(tsx@4.23.16))
+>>>>>>> 610ee77e6d5cddc949366cdb4941a606e18ac07e
 
   apps/server:
     dependencies:
@@ -228,10 +232,14 @@ importers:
       better-auth:
         specifier: ^1.7.30
 <<<<<<< HEAD
+<<<<<<< HEAD
         version: 1.7.32(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@types/better-sqlite3@9.6.0)(better-sqlite3@13.2.0)(kysely@0.29.10))(vitest@5.1.2(@types/node@24.19.5)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(sass@2.3.0)(tsx@4.23.16)))(vue@3.5.48(typescript@5.9.3))
 =======
         version: 1.7.32(@opentelemetry/api@1.10.0)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@opentelemetry/api@1.10.0)(@types/better-sqlite3@9.6.0)(better-sqlite3@13.2.0)(kysely@0.29.10))(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(sass@2.1.0)(tsx@4.23.16)))(vue@3.5.48(typescript@5.9.3))
 >>>>>>> 5f9ecf5 (fix(logs): PoCを実施。なおうまくいってない模様)
+=======
+        version: 1.7.32(@opentelemetry/api@1.10.0)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@opentelemetry/api@1.10.0)(@types/better-sqlite3@9.6.0)(better-sqlite3@13.2.0)(kysely@0.29.10))(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(sass@2.1.0)(tsx@4.23.16)))(vue@3.5.48(typescript@5.9.3))
+>>>>>>> 610ee77e6d5cddc949366cdb4941a606e18ac07e
       better-sqlite3:
         specifier: ^13.2.0
         version: 13.2.0
@@ -266,10 +274,14 @@ importers:
       auth:
         specifier: ^1.7.30
 <<<<<<< HEAD
+<<<<<<< HEAD
         version: 1.7.32(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@4.6.7))(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@types/better-sqlite3@9.6.0)(better-sqlite3@13.2.0)(kysely@0.29.10))(jose@6.3.1)(kysely@0.29.10)(nanostores@1.5.5)(vitest@5.1.2(@types/node@24.19.5)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(sass@2.3.0)(tsx@4.23.16)))(vue@3.5.48(typescript@5.9.3))
 =======
         version: 1.7.32(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@opentelemetry/api@1.10.0)(@types/better-sqlite3@9.6.0)(better-sqlite3@13.2.0)(kysely@0.29.10))(jose@6.3.1)(kysely@0.29.10)(nanostores@1.5.5)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(sass@2.1.0)(tsx@4.23.16)))(vue@3.5.48(typescript@5.9.3))
 >>>>>>> 5f9ecf5 (fix(logs): PoCを実施。なおうまくいってない模様)
+=======
+        version: 1.7.32(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@opentelemetry/api@1.10.0)(@types/better-sqlite3@9.6.0)(better-sqlite3@13.2.0)(kysely@0.29.10))(jose@6.3.1)(kysely@0.29.10)(nanostores@1.5.5)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(sass@2.1.0)(tsx@4.23.16)))(vue@3.5.48(typescript@5.9.3))
+>>>>>>> 610ee77e6d5cddc949366cdb4941a606e18ac07e
       drizzle-kit:
         specifier: ^0.31.11
         version: 0.31.11
@@ -1093,9 +1105,12 @@ packages:
     engines: {node: '>= 20.19.0'}
 
 <<<<<<< HEAD
+<<<<<<< HEAD
   '@oxc-project/types@0.164.0':
     resolution: {integrity: sha512-1JjEcP70HexWwqyVcprAljkmeuPuX455ayiUrqnbXEt3NeN/N0+qxCkln3Gywccyd625TfmrqY3nwoLyKO6r6g==}
 =======
+=======
+>>>>>>> 610ee77e6d5cddc949366cdb4941a606e18ac07e
   '@opentelemetry/api-config@0.303.0':
     resolution: {integrity: sha512-tpMc1X29W4e7YH8BzHxXPZJUXVQ8QwEngXUVq0QgzlgB8IhBIh7MvZ8EO8t1HWAo1Jo3ZX0FEqEMYpHwn2DBzw==}
     engines: {node: '>=8.0.0'}
@@ -1329,9 +1344,12 @@ packages:
     hasBin: true
 
 <<<<<<< HEAD
+<<<<<<< HEAD
   '@rolldown/binding-android-arm-eabi@1.6.0':
     resolution: {integrity: sha512-YMjMgmqf/nk+tzo2uKPmggduG4Ep9PU55Q9neFpo1b22ptLEl0+Ojww4pPh9uFaI7En7ylfX/RUh9WU6RBGq6w==}
 =======
+=======
+>>>>>>> 610ee77e6d5cddc949366cdb4941a606e18ac07e
   '@protobufjs/aspromise@1.1.2':
     resolution: {integrity: sha512-j+gKExEuLmKwvz3OgROXtrJ2UG2x8Ch2YZUxahh+s1F2HZ+wAceUNLkvy6zKCPVRkU++ZWQrdxsUeQXmcg4uoQ==}
 
@@ -1810,7 +1828,10 @@ packages:
   color-name@1.1.4:
     resolution: {integrity: sha512-dOy+3AuW3a2wNbZHIuMZpTcgjGuLU/uBL/ubcZF9OXbDo8ff4O8yVp5Bf0efS8uEoYo5q4Fx7dY9OgQGXgAsQA==}
 
+<<<<<<< HEAD
 >>>>>>> 5f9ecf5 (fix(logs): PoCを実施。なおうまくいってない模様)
+=======
+>>>>>>> 610ee77e6d5cddc949366cdb4941a606e18ac07e
   commander@15.1.0:
     resolution: {integrity: sha512-cgnQ88TRrWcC7pVq46RzJVRMktu3W2RcbnoidnfBsl1bmDCBwJS/udcIZpKoCrbAYYaCqsz1yZCVIgbIaU3ddQ==}
     engines: {node: '>=22.12.0'}
@@ -2236,7 +2257,10 @@ packages:
   long@5.3.2:
     resolution: {integrity: sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA==}
 
+<<<<<<< HEAD
 >>>>>>> 5f9ecf5 (fix(logs): PoCを実施。なおうまくいってない模様)
+=======
+>>>>>>> 610ee77e6d5cddc949366cdb4941a606e18ac07e
   lru-cache@5.1.1:
     resolution: {integrity: sha512-KpNARQA3Iwv+jTA0utUVVbrh+Jlrr1Fv0e56GGzAFOXN7dk/FviaDW8LHmK52DlcH4WP2n6gI8vN1aesBFgo9w==}
 
@@ -3032,7 +3056,10 @@ snapshots:
       '@babel/helper-validator-identifier': 8.1.8
 
   '@better-auth/core@1.7.32(@better-auth/utils@0.5.3)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.29.10)(nanostores@1.5.5)':
+<<<<<<< HEAD
 >>>>>>> 5f9ecf5 (fix(logs): PoCを実施。なおうまくいってない模様)
+=======
+>>>>>>> 610ee77e6d5cddc949366cdb4941a606e18ac07e
     dependencies:
       '@better-auth/utils': 0.5.3
       '@better-fetch/fetch': 1.3.3
@@ -3403,8 +3430,11 @@ snapshots:
   '@noble/hashes@2.5.1': {}
 
 <<<<<<< HEAD
+<<<<<<< HEAD
   '@oxc-project/types@0.164.0': {}
 =======
+=======
+>>>>>>> 610ee77e6d5cddc949366cdb4941a606e18ac07e
   '@opentelemetry/api-config@0.303.0': {}
 
   '@opentelemetry/api@1.10.0': {}
@@ -3625,9 +3655,34 @@ snapshots:
       playwright: 1.66.1
 
 <<<<<<< HEAD
+<<<<<<< HEAD
   '@rolldown/binding-android-arm-eabi@1.6.0':
 =======
   '@protobufjs/aspromise@1.1.2': {}
+=======
+  '@protobufjs/aspromise@1.1.2': {}
+
+  '@protobufjs/base64@1.1.2': {}
+
+  '@protobufjs/codegen@2.0.5': {}
+
+  '@protobufjs/eventemitter@1.1.1': {}
+
+  '@protobufjs/fetch@1.1.1':
+    dependencies:
+      '@protobufjs/aspromise': 1.1.2
+
+  '@protobufjs/float@1.0.2': {}
+
+  '@protobufjs/path@1.1.2': {}
+
+  '@protobufjs/pool@1.1.0': {}
+
+  '@protobufjs/utf8@1.1.2': {}
+
+  '@rolldown/binding-android-arm-eabi@1.5.1':
+    optional: true
+>>>>>>> 610ee77e6d5cddc949366cdb4941a606e18ac07e
 
   '@protobufjs/base64@1.1.2': {}
 
@@ -3913,10 +3968,14 @@ snapshots:
   atomic-sleep@1.0.0: {}
 
 <<<<<<< HEAD
+<<<<<<< HEAD
   auth@1.7.32(@better-fetch/fetch@1.3.3)(better-call@1.4.6(zod@4.6.7))(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@types/better-sqlite3@9.6.0)(better-sqlite3@13.2.0)(kysely@0.29.10))(jose@6.3.1)(kysely@0.29.10)(nanostores@1.5.5)(vitest@5.1.2(@types/node@24.19.5)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(sass@2.3.0)(tsx@4.23.16)))(vue@3.5.48(typescript@5.9.3)):
 =======
   auth@1.7.32(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@opentelemetry/api@1.10.0)(@types/better-sqlite3@9.6.0)(better-sqlite3@13.2.0)(kysely@0.29.10))(jose@6.3.1)(kysely@0.29.10)(nanostores@1.5.5)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(sass@2.1.0)(tsx@4.23.16)))(vue@3.5.48(typescript@5.9.3)):
 >>>>>>> 5f9ecf5 (fix(logs): PoCを実施。なおうまくいってない模様)
+=======
+  auth@1.7.32(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@opentelemetry/api@1.10.0)(@types/better-sqlite3@9.6.0)(better-sqlite3@13.2.0)(kysely@0.29.10))(jose@6.3.1)(kysely@0.29.10)(nanostores@1.5.5)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(sass@2.1.0)(tsx@4.23.16)))(vue@3.5.48(typescript@5.9.3)):
+>>>>>>> 610ee77e6d5cddc949366cdb4941a606e18ac07e
     dependencies:
       '@babel/core': 7.29.20
       '@babel/preset-react': 7.29.17(@babel/core@7.29.20)
@@ -3927,10 +3986,14 @@ snapshots:
       '@clack/prompts': 1.9.0
       '@mrleebo/prisma-ast': 0.16.0
 <<<<<<< HEAD
+<<<<<<< HEAD
       better-auth: 1.7.32(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@types/better-sqlite3@9.6.0)(better-sqlite3@13.2.0)(kysely@0.29.10))(vitest@5.1.2(@types/node@24.19.5)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(sass@2.3.0)(tsx@4.23.16)))(vue@3.5.48(typescript@5.9.3))
 =======
       better-auth: 1.7.32(@opentelemetry/api@1.10.0)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@opentelemetry/api@1.10.0)(@types/better-sqlite3@9.6.0)(better-sqlite3@13.2.0)(kysely@0.29.10))(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(sass@2.1.0)(tsx@4.23.16)))(vue@3.5.48(typescript@5.9.3))
 >>>>>>> 5f9ecf5 (fix(logs): PoCを実施。なおうまくいってない模様)
+=======
+      better-auth: 1.7.32(@opentelemetry/api@1.10.0)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@opentelemetry/api@1.10.0)(@types/better-sqlite3@9.6.0)(better-sqlite3@13.2.0)(kysely@0.29.10))(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(sass@2.1.0)(tsx@4.23.16)))(vue@3.5.48(typescript@5.9.3))
+>>>>>>> 610ee77e6d5cddc949366cdb4941a606e18ac07e
       c12: 4.0.0-rc.4(dotenv@17.4.2)(jiti@2.7.0)
       chalk: 5.6.2
       commander: 15.1.0
@@ -3976,10 +4039,14 @@ snapshots:
   baseline-browser-mapping@2.11.45: {}
 
 <<<<<<< HEAD
+<<<<<<< HEAD
   better-auth@1.7.32(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@types/better-sqlite3@9.6.0)(better-sqlite3@13.2.0)(kysely@0.29.10))(vitest@5.1.2(@types/node@24.19.5)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(sass@2.3.0)(tsx@4.23.16)))(vue@3.5.48(typescript@5.9.3)):
 =======
   better-auth@1.7.32(@opentelemetry/api@1.10.0)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@opentelemetry/api@1.10.0)(@types/better-sqlite3@9.6.0)(better-sqlite3@13.2.0)(kysely@0.29.10))(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(sass@2.1.0)(tsx@4.23.16)))(vue@3.5.48(typescript@5.9.3)):
 >>>>>>> 5f9ecf5 (fix(logs): PoCを実施。なおうまくいってない模様)
+=======
+  better-auth@1.7.32(@opentelemetry/api@1.10.0)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@opentelemetry/api@1.10.0)(@types/better-sqlite3@9.6.0)(better-sqlite3@13.2.0)(kysely@0.29.10))(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(sass@2.1.0)(tsx@4.23.16)))(vue@3.5.48(typescript@5.9.3)):
+>>>>>>> 610ee77e6d5cddc949366cdb4941a606e18ac07e
     dependencies:
       '@better-auth/core': 1.7.32(@better-auth/utils@0.5.3)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.29.10)(nanostores@1.5.5)
       '@better-auth/drizzle-adapter': 1.7.32(@better-auth/core@1.7.32(@better-auth/utils@0.5.3)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.3.1)(kysely@0.29.10)(nanostores@1.5.5))(@better-auth/utils@0.5.3)(drizzle-orm@0.45.4(@opentelemetry/api@1.10.0)(@types/better-sqlite3@9.6.0)(better-sqlite3@13.2.0)(kysely@0.29.10))
@@ -4001,12 +4068,17 @@ snapshots:
     optionalDependencies:
       drizzle-kit: 0.31.11
 <<<<<<< HEAD
+<<<<<<< HEAD
       drizzle-orm: 0.45.4(@types/better-sqlite3@9.6.0)(better-sqlite3@13.2.0)(kysely@0.29.10)
       vitest: 5.1.2(@types/node@24.19.5)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(sass@2.3.0)(tsx@4.23.16))
 =======
       drizzle-orm: 0.45.4(@opentelemetry/api@1.10.0)(@types/better-sqlite3@9.6.0)(better-sqlite3@13.2.0)(kysely@0.29.10)
       vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(sass@2.1.0)(tsx@4.23.16))
 >>>>>>> 5f9ecf5 (fix(logs): PoCを実施。なおうまくいってない模様)
+=======
+      drizzle-orm: 0.45.4(@opentelemetry/api@1.10.0)(@types/better-sqlite3@9.6.0)(better-sqlite3@13.2.0)(kysely@0.29.10)
+      vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(sass@2.1.0)(tsx@4.23.16))
+>>>>>>> 610ee77e6d5cddc949366cdb4941a606e18ac07e
       vue: 3.5.48(typescript@5.9.3)
     transitivePeerDependencies:
       - '@opentelemetry/api'
@@ -4092,7 +4164,10 @@ snapshots:
 
   color-name@1.1.4: {}
 
+<<<<<<< HEAD
 >>>>>>> 5f9ecf5 (fix(logs): PoCを実施。なおうまくいってない模様)
+=======
+>>>>>>> 610ee77e6d5cddc949366cdb4941a606e18ac07e
   commander@15.1.0: {}
 
   confbox@0.1.8: {}
@@ -4415,7 +4490,10 @@ snapshots:
 
   long@5.3.2: {}
 
+<<<<<<< HEAD
 >>>>>>> 5f9ecf5 (fix(logs): PoCを実施。なおうまくいってない模様)
+=======
+>>>>>>> 610ee77e6d5cddc949366cdb4941a606e18ac07e
   lru-cache@5.1.1:
     dependencies:
       yallist: 3.1.1
@@ -4581,6 +4659,11 @@ snapshots:
       '@protobufjs/utf8': 1.1.2
       '@types/node': 24.19.5
       long: 5.3.2
+<<<<<<< HEAD
+=======
+
+  quansync@0.2.11: {}
+>>>>>>> 610ee77e6d5cddc949366cdb4941a606e18ac07e
 
   quansync@0.2.11: {}
 
@@ -4780,10 +4863,14 @@ snapshots:
       tsx: 4.23.16
 
 <<<<<<< HEAD
+<<<<<<< HEAD
   vitest@5.1.2(@types/node@24.19.5)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(sass@2.3.0)(tsx@4.23.16)):
 =======
   vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(sass@2.1.0)(tsx@4.23.16)):
 >>>>>>> 5f9ecf5 (fix(logs): PoCを実施。なおうまくいってない模様)
+=======
+  vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(sass@2.1.0)(tsx@4.23.16)):
+>>>>>>> 610ee77e6d5cddc949366cdb4941a606e18ac07e
     dependencies:
       '@types/chai': 5.2.3
       '@vitest/mocker': 5.1.2(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(sass@2.3.0)(tsx@4.23.16))
