@@ -202,11 +202,37 @@ export function revokeVenueSockets(notice: VenueNotice) {
   }
 }
 
+// srvx・Nitroの5秒タイムアウトより前に残存ソケットを切断し、DBクローズまで完了させる。
+export const socketCloseGraceMs = 3_000
+let socketCloseTimer: ReturnType<typeof setTimeout> | undefined
+
 export function closeSockets() {
+  // 複数回呼ばれても1001送信や強制切断の予約が重複しないようにする。
+  if (socketCloseTimer) return
   resetPresenter()
+  const closingPeers: Peer[] = []
   for (const channel of Object.keys(channels) as Channel[]) {
-    for (const peer of channels[channel].keys()) disconnect(channel, peer, 1001)
+    for (const peer of channels[channel].keys()) {
+      closingPeers.push(peer)
+      disconnect(channel, peer, 1001)
+    }
   }
+  if (!closingPeers.length) return
+  socketCloseTimer = setTimeout(() => {
+    socketCloseTimer = undefined
+    for (const peer of closingPeers) {
+      // WebSocket.CLOSED (3) 以外はClose応答が返っていないため、公開APIのterminateで強制切断する。
+      if (peer.websocket?.readyState === 3) continue
+      try {
+        peer.terminate()
+      } catch {
+        logger.warn({ event: 'ws.terminate_failed', peerId: peer.id }, '接続の強制切断に失敗しました')
+      }
+      logger.warn({ event: 'ws.force_closed', peerId: peer.id }, '応答しない接続を強制切断しました')
+    }
+  }, socketCloseGraceMs)
+  // 正常終了した場合にタイマーがプロセス終了を引き止めないようにする。
+  socketCloseTimer.unref?.()
 }
 
 export function kickPresenter() {
