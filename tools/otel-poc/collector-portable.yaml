@@ -1,0 +1,58 @@
+extensions:
+  health_check:
+    endpoint: "[::]:${env:PORT:-13133}"
+    path: /health
+  file_storage:
+    directory: /var/lib/otelcol
+    fsync: true
+
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: "[::]:4318"
+        max_request_body_size: 1048576
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 192
+    spike_limit_mib: 48
+  filter:
+    error_mode: propagate
+    logs:
+      log_record:
+        - 'resource.attributes["service.name"] != "cp-lt"'
+        - 'not IsString(attributes["event"])'
+  transform:
+    error_mode: propagate
+    log_statements:
+      - set(log.body, log.attributes["event"])
+      - keep_keys(log.attributes, [])
+      - keep_keys(resource.attributes, ["service.name"])
+
+exporters:
+  otlphttp:
+    endpoint: ${env:CPLT_OTLP_DESTINATION}
+    headers:
+      Authorization: ${env:CPLT_OTLP_AUTHORIZATION:-}
+    timeout: 5s
+    sending_queue:
+      storage: file_storage
+      sizer: bytes
+      queue_size: 67108864
+      num_consumers: 1
+      block_on_overflow: false
+    retry_on_failure:
+      enabled: true
+      initial_interval: 1s
+      max_interval: 30s
+      max_elapsed_time: 24h
+
+service:
+  extensions: [file_storage, health_check]
+  pipelines:
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, filter, transform]
+      exporters: [otlphttp]
