@@ -3,8 +3,9 @@ import { createOtlpWorker } from './otlp-worker.ts'
 
 const limits = { records: 2048, bytes: 2 * 1024 ** 2, ageMs: 60_000 }
 const timeoutMillis = 1500
+const shutdownBudgetMillis = 1000
 
-export function createBoundedLogs(report: (reason: string, totals: Record<string, number>) => void, headersFromFile?: string) {
+export function createBoundedLogs(report: (reason: string, totals: Record<string, number | boolean>) => void, headersFromFile?: string) {
   const configuredBatchSize = Number(process.env.CPLT_OTLP_BATCH_SIZE)
   const batchSize = Number.isInteger(configuredBatchSize) && configuredBatchSize >= 32 && configuredBatchSize <= 256
     ? configuredBatchSize
@@ -19,13 +20,15 @@ export function createBoundedLogs(report: (reason: string, totals: Record<string
   let activeDeadline: NodeJS.Timeout | undefined
   let backoff = 250
   let nextSendAt = 0
+  let shutdownDeadline = Infinity
+  let shutdownTimedOut = false
   let drain: Promise<void> | undefined
   let stopping: Promise<void> | undefined
   const totals = { exporterSucceeded: 0, full: 0, expired: 0, stopped: 0, failures: 0, workerExits: 0, peakRecords: 0, peakBytes: 0 }
   let connection = 'unknown'
 
   function snapshot() {
-    return { ...totals, records: queue.length, bytes, maxRecords: limits.records, maxBytes: limits.bytes }
+    return { ...totals, records: queue.length, bytes, maxRecords: limits.records, maxBytes: limits.bytes, shutdownTimedOut }
   }
 
   function discard(count: number) {
@@ -69,6 +72,7 @@ export function createBoundedLogs(report: (reason: string, totals: Record<string
     timer = undefined
     if (stopped || active) return
     const now = performance.now()
+    if (now >= shutdownDeadline) return
     let expired = 0
     while (expired < queue.length && queue[expired].expires - now < timeoutMillis) expired++
     totals.expired += expired
@@ -89,7 +93,7 @@ export function createBoundedLogs(report: (reason: string, totals: Record<string
     }, batch[0].expires - now)
     activeDeadline.unref()
     worker.exporter.export(batch.map(item => item.record), ({ code }) => {
-      if (stopped) return
+      if (stopped || performance.now() >= shutdownDeadline) return
       clearTimeout(activeDeadline)
       // 再試行は公式Exporterが担当し、最終結果が返ったバッチは再投入しない。
       const completed = active
@@ -110,11 +114,12 @@ export function createBoundedLogs(report: (reason: string, totals: Record<string
     })
   }
 
-  async function forceFlush() {
-    const deadline = performance.now() + 1000
+  async function flush(deadline: number) {
     pump()
-    while (!stopped && queue.length && performance.now() < deadline) {
-      await new Promise(resolve => setTimeout(resolve, Math.min(10, deadline - performance.now())))
+    while (!stopped && queue.length) {
+      const remaining = deadline - performance.now()
+      if (remaining <= 0) break
+      await new Promise(resolve => setTimeout(resolve, Math.min(10, remaining)))
     }
   }
 
@@ -146,10 +151,18 @@ export function createBoundedLogs(report: (reason: string, totals: Record<string
       totals.peakRecords = Math.max(totals.peakRecords, queue.length)
       if (!active && !timer) schedule(10)
     },
-    forceFlush,
+    forceFlush() {
+      return flush(performance.now() + shutdownBudgetMillis)
+    },
     shutdown() {
+      if (drain) return drain
       closed = true
-      return drain ??= forceFlush().finally(stop)
+      // 受付停止から送信打ち切りまで、キュー側で1つの期限を管理する。
+      shutdownDeadline = performance.now() + shutdownBudgetMillis
+      return drain = flush(shutdownDeadline).finally(() => {
+        shutdownTimedOut = !stopped && queue.length > 0 && performance.now() >= shutdownDeadline
+        return stop()
+      })
     },
   }
 

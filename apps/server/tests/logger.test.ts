@@ -93,6 +93,20 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
+test('shutdownとcloseが同じ終了処理を待ち、終了集計を一度だけ出す', async () => {
+  const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true)
+  const { shutdownLogs, logger } = await import('../utils/logger.ts')
+  const shutdown = shutdownLogs()
+  expect(shutdownLogs()).toBe(shutdown)
+  logger.info({ event: 'nitro.close' })
+  await shutdown
+  expect(shutdownLogs()).toBe(shutdown)
+  expect(state.shutdown).toHaveBeenCalledTimes(1)
+  expect(state.stop).toHaveBeenCalledTimes(1)
+  expect(stderr.mock.calls.filter(([line]) => String(line).includes('otlp.buffer.final'))).toHaveLength(1)
+  expect(state.stdout.some(line => JSON.parse(line).event === 'nitro.close')).toBe(true)
+})
+
 test('OTLPを無効にするとSDKとWorkerを起動せず、標準出力を維持する', async () => {
   vi.stubEnv('OTEL_LOGS_EXPORTER', undefined)
   const { logger, logProvider } = await import('../utils/logger.ts')

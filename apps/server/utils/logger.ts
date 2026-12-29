@@ -120,25 +120,21 @@ export function shutdownLogs() {
 async function flushAndStop() {
   if (!otlp) return
   const startedAt = performance.now()
-  // 期限に達したら通信と再試行が動く Worker 自体を終了し、SDK の完了まで待つ。
-  const timer = setTimeout(() => {
-    logger.warn({ event: 'otlp.shutdown.timeout' }, 'ログ転送の終了期限に達しました')
-    void otlp.stop().catch(() => {})
-  }, 1000)
   try {
     await otlp.provider.shutdown()
   } catch {
     logger.warn({ event: 'otlp.shutdown.failed' }, 'ログ転送の終了に失敗しました')
   } finally {
-    clearTimeout(timer)
     try {
       await otlp.stop()
     } catch {
       process.stderr.write('{"event":"otlp.shutdown.failed","resource":"worker"}\n')
     }
-    if (otlp.snapshot) {
-      process.stderr.write(JSON.stringify({ event: 'otlp.buffer.final', ...otlp.snapshot() }) + '\n')
+    const totals = otlp.snapshot()
+    if (totals.shutdownTimedOut) {
+      logger.warn({ event: 'otlp.shutdown.timeout' }, 'ログ転送の終了期限に達しました')
     }
+    process.stderr.write(JSON.stringify({ event: 'otlp.buffer.final', ...totals }) + '\n')
     logger.debug({
       event: 'otlp.shutdown.complete',
       durationMs: Math.round(performance.now() - startedAt),

@@ -62,9 +62,14 @@ test('Docker OTLP shutdown', async t => {
           '-e', 'BETTER_AUTH_URL=http://127.0.0.1:3000', '-e', `BETTER_AUTH_SECRET=${authSecret}`,
           '-e', `VENUE_ENCRYPTION_KEY=${venueKey}`, image)
         await waitFor(async () => {
-          const logs = await docker('logs', app)
-          if (logs.includes('nitro.start') && logs.includes('admin.created') && logs.includes('Listening on:')) return true
-          assert.equal(await docker('inspect', '-f', '{{.State.Running}}', app), 'true', 'Nitro の起動中に停止')
+          const started = (logs: string) => logs.includes('nitro.start') && logs.includes('admin.created') && logs.includes('Listening on:')
+          if (started(await docker('logs', app))) return true
+          if (await docker('inspect', '-f', '{{.State.Running}}', app) === 'false') {
+            // 自動SIGTERMでは、最初のログ取得と状態取得の間に正常終了する場合がある。
+            const logs = await docker('logs', app)
+            assert(termOnAdminLog && started(logs) && /^SIGTERM \d+ 0/m.test(logs), 'Nitro の起動中に停止')
+            return true
+          }
           return false
         }, 'Nitro 起動')
         if (scenario.requestBeforeTerm) {
@@ -96,27 +101,39 @@ test('Docker OTLP shutdown', async t => {
       const flushMs = flush ? Number(flush[1]) : null
       const requests = [...rxLogs.matchAll(/^received (\d+) records (\d+) start (\d+) close (\d+)$/gm)]
       const responses = [...rxLogs.matchAll(/^response.close \d+ finished true$/gm)]
-      assert.equal(requests.length, Number(scenario.enabled))
-      assert.equal(responses.length, Number(scenario.ack || label === 'G'))
       let unconfirmed = 0
       if (scenario.enabled) {
-        const [, timestamp, records, startupLogs, closeLogs] = requests[0]
-        assert.deepEqual([records, startupLogs, closeLogs], ['3', '1', '0'])
-        unconfirmed = scenario.ack ? 0 : Number(records)
-        assert.equal(Number(timestamp) < signalTime, scenario.requestBeforeTerm)
+        const final = [...appLogs.matchAll(/\{"event":"otlp.buffer.final"[^}]*\}/g)]
+        assert.equal(final.length, 1, 'shutdownとcloseで終了集計を重複させない')
+        const stats = JSON.parse(final[0][0])
+        assert.equal(stats.records, 0)
+        assert.equal(stats.bytes, 0)
+        assert.equal(stats.exporterSucceeded + stats.failures + stats.stopped, 3)
+        assert(requests.length > 0, '終了までに起動ログの送信を試行する')
+        assert.equal(requests.reduce((sum, row) => sum + Number(row[3]), 0), 1, '起動ログの再送なし')
+        assert(requests.every(row => row[4] === '0'), 'nitro.closeは標準出力だけに記録する')
+        // 起動ログの複数バッチへの分割は、起動処理と10msの送信間隔に依存する。
+        const submitted = requests.reduce((sum, row) => sum + Number(row[2]), 0)
+        assert.equal(stats.exporterSucceeded, scenario.ack ? 3 : 0)
+        unconfirmed = scenario.ack ? 0 : submitted
+        if (scenario.requestBeforeTerm) assert(Number(requests[0][1]) <= signalTime)
+        assert.equal(responses.length, scenario.ack || label === 'G' ? requests.length : 0)
         assert(flushMs !== null && flushMs <= 1500, 'flush の終了予算（観測許容500ms込み）')
         assert.match(appLogs, /^request \d+ [1-9]\d*/m, 'Exporter Worker のHTTP要求を観測')
         if (scenario.mode === 'timeout') {
+          assert.equal(stats.shutdownTimedOut, true)
           assert.match(appLogs, /^resources \d+ [1-9]\d* .*TCP/m, '無応答中のWorkerのソケットを観測')
           assert.match(rxLogs, /response.close \d+ finished false/)
         }
         if (label === 'G') {
-          const workerSamples = [...appLogs.matchAll(/^resources (\d+) [1-9]\d* (.*)$/gm)]
-          assert(workerSamples.some(([, time, resources]) => Number(time) >= signalTime && /Timeout/.test(resources)),
-            '503応答後のWorkerの再試行タイマーを観測')
+          // Retry-Afterの3秒はExporterの1.5秒予算を超えるため、503のバッチは破棄される。
+          assert(stats.failures > 0)
+          assert(submitted <= 3, '503で同じレコードを再送しない')
         }
       } else {
         assert.equal(flushMs, null)
+        assert.equal(requests.length, 0)
+        assert.equal(responses.length, 0)
       }
       assert(nodeMs <= 1500 && dockerMs <= 1500, 'Nodeとコンテナの終了予算（観測許容500ms込み）')
       c.diagnostic(JSON.stringify({

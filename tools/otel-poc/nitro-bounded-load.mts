@@ -21,6 +21,8 @@ const reliability = [
   { mode: 'timeout', large: true },
   { mode: 'retry', large: true },
   { mode: 'worker-exit', large: true },
+  { mode: '401', large: false },
+  { mode: 'unavailable', large: false },
 ]
 const performanceCases = [
   ...[1000, 5000, 12000].flatMap(rate => [32, 128, 256].map(batch => ({ rate, batch, mode: 'pace' }))),
@@ -42,7 +44,7 @@ test('Nitro の有限キューと公式 OTLP Exporter', async t => {
         await Promise.allSettled([docker('rm', '-f', app), docker('rm', '-f', receiver)])
       })
       await docker('run', '-d', '--name', receiver, '--network', network, '--network-alias', 'receiver',
-        ...mount, 'node:24-bookworm-slim', 'node', '/poc/receiver.mts', mode === 'worker-exit' ? '200' : mode, 'load')
+        ...mount, 'node:24-bookworm-slim', 'node', '/poc/receiver.mts', mode === 'worker-exit' || mode === 'unavailable' ? '200' : mode, 'load')
       const preload = mode === 'worker-exit' ? ' --import=/poc/worker-failure.mjs' : ''
       await docker('run', '-d', '--name', app, '--network', network, ...mount,
         '--log-driver', 'local', '--log-opt', 'max-size=2m', '--log-opt', 'max-file=2',
@@ -54,7 +56,7 @@ test('Nitro の有限キューと公式 OTLP Exporter', async t => {
         '-e', `VENUE_ENCRYPTION_KEY=${randomBytes(32).toString('hex')}`,
         '-e', 'CPLT_OTLP_BUFFER=bounded', '-e', `OTEL_LOGS_EXPORTER=${mode === 'stdout' ? 'none' : 'otlp'}`,
         ...(batch ? ['-e', `CPLT_OTLP_BATCH_SIZE=${batch}`] : []),
-        '-e', 'OTEL_EXPORTER_OTLP_ENDPOINT=http://receiver:4318', image)
+        '-e', `OTEL_EXPORTER_OTLP_ENDPOINT=http://${mode === 'unavailable' ? 'missing-receiver' : 'receiver'}:4318`, image)
 
       const health = () => docker('exec', '-e', 'NODE_OPTIONS=', app, 'node', '-e',
         "fetch('http://127.0.0.1:3000/api/health',{signal:AbortSignal.timeout(3000)}).then(r=>console.log(r.status))")
@@ -78,9 +80,18 @@ test('Nitro の有限キューと公式 OTLP Exporter', async t => {
       const [loadResult] = await Promise.all([load, monitoring()])
       assert(probes.length > 0 && probes.every(status => status === '200'), '高負荷中のヘルス確認')
       assert.equal(await health(), '200')
+      assert.equal(await docker('exec', '-e', 'NODE_OPTIONS=', app, 'node', '-e', `
+        const socket = new WebSocket('ws://127.0.0.1:3000/ws/public', {
+          headers: { origin: 'http://127.0.0.1:3000' },
+        })
+        const timer = setTimeout(() => { socket.close(); process.exitCode = 1 }, 3000)
+        socket.onopen = () => { clearTimeout(timer); console.log('open'); socket.close() }
+        socket.onerror = () => { clearTimeout(timer); process.exitCode = 1 }
+      `), 'open')
       await docker('kill', '--signal=TERM', app)
       assert.equal(await docker('wait', app), '0')
       const output = await docker('logs', '--tail', '45', app)
+      assert.match(output, /"event":"nitro.close"/, '終了中もPinoの標準出力を継続する')
       const term = Number(output.match(/^SIGTERM (\d+) 0/m)?.[1])
       const exit = Number(output.match(/^exit (\d+) 0/m)?.[1])
       assert(exit - term <= 1500, 'SIGTERM からの実終了が予算を超えた')
@@ -89,12 +100,18 @@ test('Nitro の有限キューと公式 OTLP Exporter', async t => {
       if (mode !== 'stdout') {
         assert(stats)
         assert(stats.peakRecords <= stats.maxRecords && stats.peakBytes <= stats.maxBytes)
+        assert.equal(stats.records, 0)
+        assert.equal(stats.bytes, 0)
         assert.equal(stats.workerExits, mode === 'worker-exit' ? 1 : 0)
+        if (mode === '401' || mode === 'unavailable') {
+          assert(stats.failures > 0)
+          assert.equal(stats.exporterSucceeded, 0)
+        }
       }
       const rx = await docker('logs', receiver)
       const received = [...rx.matchAll(/^load (\d+)$/gm)].reduce((sum, row) => sum + Number(row[1]), 0)
       if (mode === '200' || mode === 'pace') assert(received > 0)
-      if (mode === 'worker-exit') assert.equal(received, 0)
+      if (mode === 'worker-exit' || mode === 'unavailable') assert.equal(received, 0)
       c.diagnostic(JSON.stringify({ mode, rate, batch, ...JSON.parse(loadResult), probes: probes.length, shutdownMs: exit - term, stats, received }))
     })
   }

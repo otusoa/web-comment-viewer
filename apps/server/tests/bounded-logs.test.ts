@@ -139,5 +139,23 @@ test('完了しない送信を終了予算の後で破棄し、遅延した結�
   await stopping
   complete(0, 0)
   expect(worker.stop).toHaveBeenCalledTimes(1)
-  expect(buffer.snapshot()).toMatchObject({ stopped: 1, exporterSucceeded: 0, records: 0, bytes: 0 })
+  expect(buffer.snapshot()).toMatchObject({
+    stopped: 1, exporterSucceeded: 0, records: 0, bytes: 0, shutdownTimedOut: true,
+  })
+})
+
+test('待機分の配送完了後はWorkerの終了に時間がかかっても配送の期限超過にしない', async () => {
+  worker.stop.mockImplementationOnce(() => new Promise(resolve => setTimeout(resolve, 1200)))
+  const buffer = createBoundedLogs(vi.fn())
+  emit(buffer, '送信中')
+  const shutdown = buffer.processor.shutdown()
+  await vi.advanceTimersByTimeAsync(100)
+  complete(0, 0)
+  // flushが完了を観測する最大10msと、模擬Workerの終了時間を進める。
+  await vi.advanceTimersByTimeAsync(1210)
+  await shutdown
+  expect(worker.stop).toHaveBeenCalledTimes(1)
+  expect(buffer.snapshot()).toMatchObject({
+    stopped: 0, exporterSucceeded: 1, records: 0, bytes: 0, shutdownTimedOut: false,
+  })
 })
