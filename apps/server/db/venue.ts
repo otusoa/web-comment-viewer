@@ -46,7 +46,7 @@ export function createVenueService(db: Database) {
     return { pin: cipher.reveal(encryptedPin), revision }
   }
 
-  function change(input: UpdateVenueRequest, regenerate = false) {
+  function change(input: UpdateVenueRequest, regenerate = false, requestId?: string, actor?: { actorId?: string; actorRole: OperatorRole }) {
     const current = getVenue(db)
     const conflict = () => new HTTPError({ status: 409, message: '設定を再取得してください' })
     if (current.revision !== input.revision) throw conflict()
@@ -92,7 +92,7 @@ export function createVenueService(db: Database) {
     }
     if (current.isOpen !== isOpen || current.pinEnabled !== pinEnabled) broadcastVenueState(updated)
     statsChanged()
-    logger.info({ event: 'venue.updated', ...updated, regenerate, revoke }, '発表場の設定を更新しました')
+    logger.info({ event: 'venue.updated', ...updated, regenerate, revoke, requestId, ...actor }, '発表場の設定を更新しました')
     return updated
   }
 
@@ -105,7 +105,7 @@ export function createVenueService(db: Database) {
   }
 
   return {
-    setCommentsPaused(accessVersion: number, commentsPaused: boolean, role: OperatorRole) {
+    setCommentsPaused(accessVersion: number, commentsPaused: boolean, actor: { actorId?: string; actorRole: OperatorRole }, requestId?: string) {
       const current = requireCurrentVenue(accessVersion)
       const changed = current.commentsPaused !== commentsPaused
       const updated = changed ? db.update(venue).set({ commentsPaused, revision: current.revision + 1 })
@@ -116,13 +116,13 @@ export function createVenueService(db: Database) {
         broadcastVenueState(result)
         statsChanged()
       }
-      logger.info({ event: 'comments.acceptance_updated', role, commentsPaused, changed }, 'コメント受付の変更を要求しました')
+      logger.info({ event: 'comments.acceptance_updated', ...actor, commentsPaused, changed, requestId }, 'コメント受付の変更を要求しました')
       return result
     },
-    clearDanmaku(accessVersion: number, role: OperatorRole) {
+    clearDanmaku(accessVersion: number, actor: { actorId?: string; actorRole: OperatorRole }, requestId?: string) {
       requireCurrentVenue(accessVersion)
       broadcastCommentsClear()
-      logger.info({ event: 'comments.cleared', role }, '弾幕を消去しました')
+      logger.info({ event: 'comments.cleared', ...actor, requestId }, '弾幕を消去しました')
       return { ok: true }
     },
     sessions: createVenueSessions(db),
@@ -137,8 +137,8 @@ export function createVenueService(db: Database) {
         coHostExpiresAt: active ? expiry?.toISOString() ?? 'untilClose' : null,
       }
     },
-    update: (input: UpdateVenueRequest) => change(input),
-    regenerate: (revision: number) => change({ revision }, true),
+    update: (input: UpdateVenueRequest, requestId?: string, actor?: { actorId?: string; actorRole: OperatorRole }) => change(input, false, requestId, actor),
+    regenerate: (revision: number, requestId?: string, actor?: { actorId?: string; actorRole: OperatorRole }) => change({ revision }, true, requestId, actor),
     verifyPin: (key: string, input?: string) => verifyPin(db, key, input, () => reveal().pin),
     reveal,
   }

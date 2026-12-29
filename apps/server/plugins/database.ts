@@ -8,6 +8,7 @@ import { readAdminConfig, syncAdmin } from '../db/admin'
 import { logger } from '../utils/logger'
 import { broadcastAdminStats, closeSockets } from '../utils/socket-channels'
 import { onStatsChange } from '../utils/stats-events'
+import { initializeRequestId } from '../utils/request-id'
 
 export default definePlugin((nitro) => {
   turnstileConfig()
@@ -32,6 +33,7 @@ export default definePlugin((nitro) => {
   }, cleanupIntervalMs)
   cleanupTimer.unref()
   nitro.hooks.hook('request', (event) => {
+    initializeRequestId(event)
     const context = event.req.context ??= {}
     context.db = db
     context.auth = ready

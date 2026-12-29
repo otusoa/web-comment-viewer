@@ -1,6 +1,7 @@
 services:
   cp-lt:
     image: ghcr.io/otusoa/web-comment-viewer:${CP_LT_IMAGE_TAG:-latest}
+    build: .
     restart: unless-stopped
     ports:
       - "${CP_LT_PORT:-8080}:3000"
@@ -8,6 +9,8 @@ services:
       - .env
     environment:
       DATABASE_URL: file:/data/cp-lt.sqlite
+      # .envを読み込むアプリでは、Collector専用の認証情報を空にする。
+      GRAFANA_OTLP_PASSWORD: ""
     volumes:
       - cp-lt-data:/data
     healthcheck:
@@ -21,5 +24,31 @@ services:
       retries: 3
       start_period: 15s
 
+  # 任意のOTLPログCollector。既定では起動せず、HTTPも外部に公開しない
+  # 起動には .env のGRAFANA_OTLP設定とSecretファイルが必要
+  otel-collector:
+    profiles: [otel]
+    build: ./tools/otel
+    restart: "on-failure:2"
+    environment:
+      # Phase 1-Dの共通YAMLが読む変数名に変換する。
+      GRAFANA_CLOUD_INSTANCE_ID: ${GRAFANA_OTLP_USERNAME:-${GRAFANA_CLOUD_INSTANCE_ID:-}}
+      GRAFANA_CLOUD_OTLP_ENDPOINT: ${GRAFANA_OTLP_ENDPOINT:-${GRAFANA_CLOUD_OTLP_ENDPOINT:-}}
+      GRAFANA_CLOUD_API_KEY_FILE: /run/secrets/grafana_token
+      CPLT_OTLP_HTPASSWD_FILE: /run/secrets/otlp_htpasswd
+      CPLT_QUEUE_BYTES: ${CPLT_QUEUE_BYTES:-67108864}
+    volumes:
+      - otel-collector-wal:/var/lib/otelcol
+    secrets: [grafana_token, otlp_htpasswd]
+
 volumes:
   cp-lt-data:
+  otel-collector-wal:
+
+secrets:
+  # 送信用Basic認証のパスワードまたはトークンをCollector専用のSecretとして渡す。
+  grafana_token:
+    environment: GRAFANA_OTLP_PASSWORD
+  # Collector受信用Basic認証（bcrypt形式のhtpasswd）
+  otlp_htpasswd:
+    file: ${CPLT_OTLP_HTPASSWD_FILE:-./.secret-otlp-htpasswd}

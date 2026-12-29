@@ -11,6 +11,7 @@ fi
 check_build() {
   docker run --rm --init --network none \
     -v "$root/tests:/app/tests:ro" \
+    -v "$root/tools/otel/validation:/app/tools/otel/validation:ro" \
     cp-lt:ci-build pnpm "$@"
 }
 

@@ -600,6 +600,7 @@ web-comment-viewer/
 ├── packages/
 │   └── shared/          # 共通型など
 ├── tests/               # テスト
+├── tools/otel/          # Collector設定、検証ツール、運用記録
 ├── Dockerfile
 ├── compose.yaml
 ├── .env.example
@@ -710,6 +711,14 @@ Windows と Linux で接続受付の挙動が異なるため、本番に近い�
 Node.js 本番サーバーでは、一斉投稿時の接続待ち行列の長さを 2,048 に指定し、HTTP Keep-Alive のアイドル時間を30秒に設定しています。
 実際に待機できる接続数は OS の上限にも依存します。接続待ち行列が埋まると、接続拒否や再送による遅延が発生する場合があります。
 Keep-Alive で次の投稿時に既存の接続を再利用できますが、待機中もソケットを使用します。
+
+### 可観測性（OpenTelemetry）
+
+ローカルDocker Composeでは `otel` プロファイルでCollectorを追加できます。ソースからの起動、Secretの設定、Grafanaでの到達確認、WALの復旧手順は [Observabilityガイド](tools/otel/README.md) を参照してください。
+
+管理者・運営者のログイン／ログアウト、運営者の招待・登録・停止・復帰・削除、再設定URLの発行・取消・利用、アカウント変更、セッション失効と他ユーザーのセッション参照を監査ログへ記録します。成功はINFO、既知の競合・資格情報拒否はDEBUG、認可拒否はWARN、内部障害はERRORです。DEBUGを含める場合は `LOG_LEVEL=debug` を指定します。ログはstdoutと有効時のOTLPで同じ許可属性へ投影し、パスワード・PIN・URL・トークン・Cookie・セッションID・表示内容は含めません。通常の自己セッション一覧とリンクの有効性確認は記録しません。拒否集約と認証ログの保証範囲は [引き継ぎ](tools/otel/docs/observability-handoff.md) を参照してください。
+
+HTTPリクエストではサーバー生成UUIDを `event.context.requestId` に一度だけ設定し、許可された監査イベントで共有します。クライアント提供のヘッダー・本文のIDは採用しません。起動・終了・定期処理・拒否集約には付けません。H3との対応を持たないBetter Auth内部LoggerとログインHookにも付けず、WebSocket監査への伝播は後続工程とします。
 
 ## 既知の制約
 

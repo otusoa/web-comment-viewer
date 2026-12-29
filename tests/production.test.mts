@@ -29,7 +29,13 @@ test.each([
 })
 
 // pnpm test で生成した本番ビルドを一時DBで起動する。
-test.for([false, true])('本番の画面配信・入場・登壇・コメント・権限失効（Turnstile %s）', { timeout: 60000 }, async (enabled, t) => {
+test.for([
+  { enabled: false, otlpFailure: 'none' },
+  { enabled: true, otlpFailure: 'none' },
+  { enabled: false, otlpFailure: 'sdk' },
+  { enabled: false, otlpFailure: 'worker' },
+  { enabled: false, otlpFailure: 'unavailable' },
+])('本番の画面配信・入場・登壇・コメント・権限失効（%j）', { timeout: 60000 }, async ({ enabled, otlpFailure }, t) => {
   const listener = createServer().listen(0, '127.0.0.1')
   await once(listener, 'listening')
   const address = listener.address()
@@ -38,13 +44,39 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   await once(listener, 'close')
 
   const origin = 'http://127.0.0.1:' + address.port
+  const clientRequestId = '55555555-5555-4555-8555-555555555555'
   const dir = mkdtempDisposableSync(join(tmpdir(), 'cp-lt-'))
   const password = randomBytes(24).toString('hex')
   const preload = new URL('./mock-siteverify.mjs', import.meta.url).href
   const authSecret = randomBytes(32).toString('hex')
   const encryptionKey = randomBytes(32).toString('hex')
   let logs = ''
-  const start = () => spawn(process.execPath, ['--import', preload, '.output/server/index.mjs'], {
+  const failSdk = 'data:text/javascript,' + encodeURIComponent(`
+    import { registerHooks } from 'node:module'
+    registerHooks({
+      resolve(specifier, context, nextResolve) {
+        if (specifier === '@opentelemetry/sdk-logs') throw new Error('SYNTHETIC_SDK_FAILURE_SECRET')
+        return nextResolve(specifier, context)
+      }
+    })
+  `)
+  const failWorker = new URL('../tools/otel/validation/worker-failure.mjs', import.meta.url).href
+  let collectorPort = 4318
+  if (otlpFailure === 'unavailable') {
+    const collector = createServer().listen(0, '127.0.0.1')
+    await once(collector, 'listening')
+    const collectorAddress = collector.address()
+    assert.ok(collectorAddress && typeof collectorAddress !== 'string')
+    collectorPort = collectorAddress.port
+    collector.close()
+    await once(collector, 'close')
+  }
+  const start = () => spawn(process.execPath, [
+    '--import', preload,
+    ...(otlpFailure === 'sdk' ? ['--import', failSdk] : []),
+    ...(otlpFailure === 'worker' ? ['--import', failWorker] : []),
+    '.output/server/index.mjs',
+  ], {
     cwd: new URL('../apps/server/', import.meta.url),
     windowsHide: true,
     env: {
@@ -55,6 +87,10 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
       DATABASE_URL: 'file:' + join(dir.path, 'test.sqlite'),
       BETTER_AUTH_URL: origin, BETTER_AUTH_SECRET: authSecret,
       VENUE_ENCRYPTION_KEY: encryptionKey,
+      OTEL_LOGS_EXPORTER: otlpFailure === 'none' ? 'none' : 'otlp',
+      LOG_LEVEL: 'debug',
+      OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: `http://127.0.0.1:${collectorPort}/v1/logs`,
+      OTEL_EXPORTER_OTLP_LOGS_PROTOCOL: 'http/protobuf',
     },
   })
   let server = start()
@@ -78,6 +114,16 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
     }, { timeout: 10000, interval: 100 })
   }
   await ready()
+  if (otlpFailure === 'sdk') {
+    await vi.waitFor(() => assert.match(logs, /"event":"otlp.initialization.failed","reason":"initialization_failed"/))
+    assert.doesNotMatch(logs, /SYNTHETIC_SDK_FAILURE_SECRET/)
+  }
+  if (otlpFailure === 'worker') {
+    await vi.waitFor(() => assert.match(logs, /"event":"otlp.buffer.state","state":"worker_stopped"/))
+  }
+  if (otlpFailure === 'unavailable') {
+    await vi.waitFor(() => assert.match(logs, /"event":"otlp.buffer.state","state":"export_failed"/), { timeout: 5000 })
+  }
 
   async function prepareLogin(): Promise<string> {
     const response = await fetch(origin + '/api/operator/prepare', { method: 'POST', headers: { origin } })
@@ -93,7 +139,7 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
     if ((action === 'admin_login' || action === 'cohost_login') && !cookie.includes('cp_lt_login=')) {
       cookie = [cookie, await prepareLogin()].filter(Boolean).join('; ')
     }
-    const headers = new Headers({ origin, cookie, 'content-type': 'application/json' })
+    const headers = new Headers({ origin, cookie, 'content-type': 'application/json', 'x-request-id': clientRequestId, 'request-id': clientRequestId })
     if (clientIp) {
       headers.set('x-origin-secret', 'test-origin')
       headers.set('cf-connecting-ip', clientIp)
@@ -363,11 +409,13 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   const link = '/api/operator/link'
   const account = '/api/admin/account'
   const loginPath = '/api/auth/sign-in/username'
+  const operatorSecrets: string[] = []
   const issueToken = async (action: string, id?: string) => {
     const result = await (await request(operators, admin, { action, id })).json() as { path: string }
     const token = result.path.split('#token=')[1]
     assert.match(token, /^[\w-]{43}$/)
     assert.ok(!logs.includes(token))
+    operatorSecrets.push(token)
     return token
   }
   await request(operators, host, { action: 'list' }, 403)
@@ -388,6 +436,16 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   await request(operators, admin, { action: 'invite' }, 409)
   await request(operators, admin, { action: 'revoke' })
   await request(link, '', { token: invites[0], kind: 'register', check: true }, 410)
+  const failedIssue = new DatabaseSync(join(dir.path, 'test.sqlite'))
+  try {
+    failedIssue.exec("CREATE TRIGGER reject_invitation BEFORE INSERT ON operatorInvitation BEGIN SELECT RAISE(ABORT, 'test audit issue failure'); END")
+    await request(operators, admin, { action: 'invite' }, 500)
+  } finally {
+    failedIssue.exec('DROP TRIGGER IF EXISTS reject_invitation')
+    failedIssue.close()
+  }
+  await request(operators, admin, { action: 'restore', id: '11111111-1111-4111-8111-111111111111' }, 404)
+  await request(loginPath, '', { username: 'example', password: 'wrong-password-secret' }, 401, undefined, '192.0.2.200')
   const operatorLogin = async (value: string, clientIp?: string) => cookieOf(await request(loginPath, '', {
     username: 'example', password: value,
   }, 200, undefined, clientIp), 'better-auth.session_token=')
@@ -412,7 +470,7 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   const managed = await (await request(sessions, admin, { action: 'list', userId: id })).json() as SessionItem[]
   assert.equal(managed.length, 2)
   assert.ok(managed.every((row: { current: boolean }) => !row.current))
-  const listing = await (await request(operators, admin, { action: 'list', query: 'EXAM', state: 'active' })).text()
+  const listing = await (await request(operators, admin, { action: 'list', query: 'EXAM', state: 'active', requestId: clientRequestId })).text()
   assert.equal(JSON.parse(listing).users.length, 1)
   assert.ok(!listing.includes('tokenHash') && !listing.includes('@cp-lt.invalid'))
   await request(operators, op, { action: 'list' }, 403)
@@ -473,9 +531,65 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
     survivor.management.close()
     survivor.participant.close()
   }
+  await request(account, a.cookie, { action: 'others' })
+  await request('/api/auth/sign-out', a.cookie, {})
+  const cancelledReset = await issueToken('reset', id)
+  await request(operators, admin, { action: 'cancel', id })
+  await request(link, '', { token: cancelledReset, kind: 'reset', check: false, password, confirm: password }, 410)
+  await request(operators, admin, { action: 'sessions', id })
   await request(stats, admin)
   await request(operators, admin, { action: 'delete', id, username: 'other' }, 400)
   await request(operators, admin, { action: 'delete', id, username: 'Example' })
+  const auditRecords = () => logs.split('\n').flatMap(line => {
+    try { return [JSON.parse(line) as Record<string, unknown>] } catch { return [] }
+  })
+  const completedOperations = ['operator.list', 'invitation.issue', 'invitation.revoke', 'operator.create', 'operator.suspend', 'operator.restore', 'operator.delete', 'password_reset.issue', 'password_reset.revoke', 'password_reset.complete', 'account.name.update', 'account.password.update', 'session.list']
+  await vi.waitFor(() => {
+    for (const operation of completedOperations) assert.ok(auditRecords().some(record => record.event === 'admin.action.completed' && record.operation === operation), operation)
+    assert.ok(auditRecords().some(record => record.event === 'auth.logout.succeeded' && record.actorId === id))
+  })
+  const records = auditRecords()
+  const requestUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+  const httpEvents = new Set(['admin.action.completed', 'admin.action.rejected', 'admin.action.failed', 'authz.access.denied', 'session.revoked', 'session.revoke.failed', 'auth.logout.succeeded', 'origin.rejected', 'rate_limit.blocked', 'turnstile.verification.rejected', 'turnstile.unavailable', 'venue.updated', 'cohost.changed', 'cohost.login', 'cohost.logout', 'comments.cleared', 'comments.acceptance_updated', 'player.kicked'])
+  for (const record of records) {
+    // auth.login.rejectedはBA由来のみIDなし、CP-LT補完（cohost.login）だけtransport=httpでrequestIdを持つ。
+    const httpOrigin = httpEvents.has(String(record.event)) || (String(record.event) === 'auth.login.rejected' && record.transport === 'http')
+    if (httpOrigin && record.aggregated !== true) {
+      assert.match(String(record.requestId), requestUuid, String(record.event))
+    } else {
+      assert.equal(record.requestId, undefined, String(record.event))
+    }
+    assert.notEqual(record.requestId, clientRequestId)
+  }
+  const completedIds = records.filter(record => record.event === 'admin.action.completed').map(record => record.requestId)
+  assert.equal(new Set(completedIds).size, completedIds.length, '異なるHTTPリクエストでrequestIdを共有しない')
+  const matches = (event: string, operation: string) => records.filter(record => record.event === event && record.operation === operation)
+  for (const operation of completedOperations.filter(operation => !['invitation.issue', 'password_reset.issue'].includes(operation))) {
+    assert.equal(matches('admin.action.completed', operation).length, 1, operation)
+  }
+  assert.equal(matches('admin.action.completed', 'invitation.issue').length, 11)
+  assert.equal(matches('admin.action.failed', 'invitation.issue').length, 1)
+  for (const operation of ['operator.suspend', 'operator.restore', 'operator.delete', 'password_reset.issue', 'password_reset.revoke', 'session.list']) {
+    assert.ok(matches('admin.action.completed', operation).some(record => record.actorId === 'admin' && record.actorRole === 'admin' && record.targetUserId === id), operation)
+  }
+  for (const operation of ['operator.create', 'password_reset.complete']) {
+    const record = matches('admin.action.completed', operation)[0]
+    assert.equal(record.actorId, undefined)
+    assert.equal(record.actorRole, undefined)
+    assert.equal(record.targetUserId, undefined)
+  }
+  for (const [operation, scope] of [['session.revoke', 'single'], ['session.revoke_all', 'all'], ['session.revoke_others', 'others']]) {
+    assert.equal(matches('session.revoked', operation).length, 1)
+    assert.equal(matches('session.revoked', operation)[0].scope, scope)
+  }
+  assert.ok(records.some(record => record.event === 'auth.login.succeeded' && record.actorId === id && record.actorRole === 'operator'))
+  assert.ok(records.some(record => record.event === 'auth.login.rejected' && record.reason === 'invalid_credential' && record.actorId === undefined))
+  assert.ok(records.some(record => record.event === 'authz.access.denied' && record.actorRole === 'cohost' && record.actorId === undefined))
+  assert.ok(matches('admin.action.rejected', 'operator.restore').some(record => record.reason === 'not_found' && record.targetUserId === undefined))
+  assert.ok(matches('admin.action.rejected', 'operator.delete').some(record => record.reason === 'invalid_state' && record.targetUserId === id))
+  for (const value of [...operatorSecrets, password, changedPassword, 'wrong-password-secret', ...ownSessions.map(row => row.id), a.sessionId, b.sessionId, c.sessionId, '運営担当']) {
+    assert.equal(logs.includes(value), false, '運営者監査ログへの秘密情報混入')
+  }
   const firstHostSocket = connect(host)
   await waitFor(firstHostSocket, 'message')
   const second = connect(otherHost)
@@ -653,8 +767,21 @@ test.for([false, true])('本番の画面配信・入場・登壇・コメント�
   await request(pause, admin, { accessVersion, paused: true }, 409)
   await request(clear, admin, { accessVersion }, 409)
   assert.equal((await venueState()).commentsPaused, false)
-  assert.match(logs, /"event":"comments.cleared","role":"cohost"/)
-  assert.match(logs, /"event":"comments.acceptance_updated","role":"admin","commentsPaused":true,"changed":false/)
+  for (const record of auditRecords()) {
+    // auth.login.rejectedはBA由来のみIDなし、CP-LT補完（cohost.login）だけtransport=httpでrequestIdを持つ。
+    const httpOrigin = httpEvents.has(String(record.event)) || (String(record.event) === 'auth.login.rejected' && record.transport === 'http')
+    if (httpOrigin && record.aggregated !== true) assert.match(String(record.requestId), requestUuid, String(record.event))
+    else assert.equal(record.requestId, undefined, String(record.event))
+  }
+  assert.match(logs, /"event":"comments.cleared"/)
+  assert.doesNotMatch(logs, /"role":/)
+  // HTTP管理操作の実行者は既存の認証コンテキストから確定した値だけを持つ。
+  for (const event of ['venue.updated', 'comments.acceptance_updated', 'comments.cleared', 'player.kicked', 'cohost.changed']) {
+    assert.ok(auditRecords().some(record => record.event === event && record.actorRole !== undefined), event)
+  }
+  // 共同ホストはactorRoleだけを持ち、Better AuthのユーザーIDを付けない。
+  assert.ok(auditRecords().some(record => record.event === 'comments.cleared' && record.actorRole === 'cohost' && record.actorId === undefined))
+  assert.ok(auditRecords().some(record => record.event === 'comments.acceptance_updated' && record.commentsPaused === true && record.changed === false))
   assert.equal(logs.includes('共同ホストの投稿'), false)
   for (const value of [issued.pin, credentials.pin, host.split('=')[1], encryptionKey, authSecret]) {
     assert.equal(logs.includes(value), false)

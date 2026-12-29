@@ -4,6 +4,7 @@ import { defineHandler, getCookie, readValidatedBody, setCookie } from 'h3'
 import { z } from 'zod'
 import type { VenueEntryResult } from 'shared'
 import { getOperatorSession } from '../../../utils/require-admin'
+import { writeOperatorAudit } from '../../../utils/operator-audit'
 import { verifyTurnstile } from '../../../utils/turnstile'
 import { getVenueSession, issueVenueCookie } from '../../../utils/venue-cookie'
 
@@ -12,7 +13,7 @@ const browserCookie = 'cp_lt_browser'
 
 export default defineHandler(async (event): Promise<VenueEntryResult> => {
   const { pin } = await readValidatedBody(event, entry)
-  const session = await getOperatorSession(event)
+  const session = await getOperatorSession(event, 'venue.enter')
   const venue = event.context.venue
   const { isOpen, pinEnabled, revision } = venue.settings()
   const existing = getVenueSession(event)
@@ -22,7 +23,7 @@ export default defineHandler(async (event): Promise<VenueEntryResult> => {
   }
   if (existing) return { code: 'OK' }
   await verifyTurnstile(event, 'room_entry')
-  const exempt = session && await getOperatorSession(event) === session
+  const exempt = session && await getOperatorSession(event, 'venue.enter') === session
   // 外部検証中に開催状態やPINが変わった場合は入場条件を再取得する。
   if (venue.settings().revision !== revision) {
     event.res.status = 409
@@ -45,6 +46,8 @@ export default defineHandler(async (event): Promise<VenueEntryResult> => {
   }
   const result = venue.verifyPin(getRateLimitKey(event, browserId), pin)
   if (result.code === 'PIN_BLOCKED') {
+    // 既存のPIN試行制限の適用だけを記録し、応答は変えない。
+    writeOperatorAudit(event, 'rate_limit.blocked', 'venue.enter', { transport: 'http' })
     event.res.status = 429
     event.res.headers.set('retry-after', String(result.retryAfter))
   } else if (result.code === 'PIN_INVALID' || result.code === 'PIN_REQUIRED') {

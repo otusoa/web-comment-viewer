@@ -1,5 +1,5 @@
 import type { Peer } from 'crossws'
-import type { AdminStats, AdminVenue, Comment, SocketMessage, VenueNotice } from 'shared'
+import type { AdminStats, AdminVenue, Comment, OperatorRole, SocketMessage, VenueNotice } from 'shared'
 import { logger } from './logger'
 import { presenterDisconnected, presenterStatus, recheckReservation, resetPresenter, takePresenterForKick } from './presenter-slot'
 import { commentCount } from './comment-store'
@@ -259,13 +259,13 @@ export function closeSockets() {
   socketCloseTimer.unref?.()
 }
 
-export function kickPresenter() {
+export function kickPresenter(requestId?: string, actor?: { actorId?: string; actorRole: OperatorRole }) {
   const target = takePresenterForKick()
   if (!target) return false
   if (target.peer) {
     sendToPeer('presenter', target.peer, { type: 'player.kicked' })
     disconnect('presenter', target.peer, 4005)
   }
-  logger.info({ event: 'player.kicked', reconnecting: !target.peer }, '登壇者を強制退室させました')
+  logger.info({ event: 'player.kicked', reconnecting: !target.peer, requestId, ...actor }, '登壇者を強制退室させました')
   return true
 }
