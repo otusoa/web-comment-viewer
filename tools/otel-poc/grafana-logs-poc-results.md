@@ -1,5 +1,7 @@
 # Grafana Cloud Logs 先行接続 PoC（Collector 単体）
 
+この文書は初回試験時点の記録。後続のPhase 1-AでRailway WAL復旧を確認済み。Grafana Exploreでの利用者確認とPhase 3-Cのアプリ由来合成ログの記録は [Observability開発の引き継ぎ](observability-handoff.md) を参照する。
+
 2026-12-29、ブランチ `issue/poc-65`、作業開始時 HEAD `fee7499d9b52ca15e59b4224c10713225345f1a9`（作業ツリーはクリーンだった）。
 
 **状態: 承認を得て Railway `mac-stage` のステージング patch `6693473f` を適用済み（07:11 UTC）。`otel-wal-collector-poc` は通常の Grafana Cloud 向け設定で Online（Volume `/var/lib/otelcol` マウント済み）。本番 `production` と `web-comment-viewer` の設定変更はなし。補助テストサービスは試験後に削除済み。秘密情報の実値は取得・表示・変更・再作成・コミットしていない。正常認証による Grafana Cloud への送信は Export エラーなし（最終的な Explore 画面確認は利用者側で必要）。Railway Volume 上の WAL 復旧試験は投入不成立により未完了。**

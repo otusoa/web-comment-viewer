@@ -1,5 +1,7 @@
 ## Phase 1-Dの構成
 
+Phase 3-Dまでの実装状況、Grafanaの到達確認、再開地点は [Observability開発の引き継ぎ](observability-handoff.md) を参照する。
+
 Collector Contrib 0.167.0をUID/GID `10001:10001` で実行する。送信キューは論理上限64 MiB、単一コンシューマー、`file_storage`・`fsync: true`、満杯時は待機せず拒否する。OTLP受信は非公開ネットワークに限定し、送信元ごとの資格情報を持つBasic認証を要求する。htpasswdはbcrypt形式を使用する。Basic認証を使う通信はRailway Private Networkingまたは同一ホストの専用Composeネットワークに限定する。ホストをまたぐ経路ではTLS等の保護を別途設計する。Grafanaへの送信はStackのHTTPS OTLPベースURLを使う。
 
 ### 起動とSecretの注入

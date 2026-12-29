@@ -1,5 +1,7 @@
 # ログの機密情報対策と公式OTLP Exporterの有限キュー
 
+この文書はPoC当時の記録。Phase 3以降のOTLP有効化・終了処理・試験結果は [Observability開発の引き継ぎ](observability-handoff.md) を参照する。
+
 2026-12-29、`issue/poc-65`。既存のJSON送信試作とfilelog PoCは比較資料として保持した。今回の送信経路は **Pino → ログの投影 → OpenTelemetry Logs SDK → 有限キュー → 既存Worker → 公式OTLP/HTTP Protobuf Exporter**。
 
 ## 機密情報対策

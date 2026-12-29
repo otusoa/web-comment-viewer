@@ -1,5 +1,7 @@
 # OTLP配送性能とRailway復旧の評価
 
+この文書はPoC当時の記録。現在の有効化条件とRailway 0.167.0の後続検証は [Observability開発の引き継ぎ](observability-handoff.md) とリンク先のWikiを参照する。
+
 2026-12-29、基準コミット `5c1a6e0dd5bbf11a713be99cb92167d99f3fd2de`。配送性能はローカルDocker、接続とWALはRailwayの `mac-stage` で確認した。
 
 ## 正常応答時の配送

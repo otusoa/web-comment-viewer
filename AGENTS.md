@@ -16,6 +16,7 @@ LTだんまくん（CP-LT）は、イベント参加者のコメントを登壇�
 - [導入・運用ガイド](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/5bco5ywl44o76ygl55so44ks44kk44oj-9Q6bdKpc4U)：セットアップ、セルフホスト、設定、運用
 - [開発者向けガイド](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/6zal55m66icf5zcr44gr44ks44kk44oj77yi5bel5lql5lit77yj-0DL0odNfB0)：開発情報と関連資料（工事中の項目あり）
 - [CP-LT Wikiの索引・研究ノート](https://outline-wiki.pitamai.com/doc/cp-lt-y8XD3LpI8c)：アーキテクチャ、品質保証、設計・調査記録。研究ノートには現行実装と異なる古い記録が含まれる
+- [Observability開発の引き継ぎ](tools/otel-poc/observability-handoff.md)：現行実装、試験結果、OpenCodeの再開地点
 - [保守用ガイド「各ファイルの詳細」](https://outline-wiki.pitamai.com/doc/5zce44ov44kh44kk44or44gu6kmz57sw-mFtDTISKzT)：変更箇所から関連コードを探すための補助資料。記載時点を確認し、現在のコードと照合する
 - [README](README.md)：リポジトリ内の概要、利用上の注意、開発・運用情報
 - [GitHubリポジトリ](https://github.com/otusoa/web-comment-viewer)：ソースコード、Issue、Pull Request
