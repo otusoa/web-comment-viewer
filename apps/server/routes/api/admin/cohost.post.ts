@@ -10,5 +10,5 @@ const change = z.strictObject({
 export default defineHandler(async event => {
   const { revision, hours } = await readValidatedBody(event, change)
   await requireAccount(event)
-  return event.context.venue.coHosts.change(revision, hours)
+  return event.context.venue.coHosts.change(revision, hours, event.context.requestId)
 })

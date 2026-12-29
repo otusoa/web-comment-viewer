@@ -12,5 +12,5 @@ export default defineHandler(async event => {
   const input = await readValidatedBody(event, changes)
   const role = await requireOperator(event)
   if (role === 'cohost' && input.pinEnabled !== undefined) throw new HTTPError({ status: 403 })
-  return event.context.venue.update(input)
+  return event.context.venue.update(input, event.context.requestId)
 })

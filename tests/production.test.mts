@@ -44,6 +44,7 @@ test.for([
   await once(listener, 'close')
 
   const origin = 'http://127.0.0.1:' + address.port
+  const clientRequestId = '55555555-5555-4555-8555-555555555555'
   const dir = mkdtempDisposableSync(join(tmpdir(), 'cp-lt-'))
   const password = randomBytes(24).toString('hex')
   const preload = new URL('./mock-siteverify.mjs', import.meta.url).href
@@ -138,7 +139,7 @@ test.for([
     if ((action === 'admin_login' || action === 'cohost_login') && !cookie.includes('cp_lt_login=')) {
       cookie = [cookie, await prepareLogin()].filter(Boolean).join('; ')
     }
-    const headers = new Headers({ origin, cookie, 'content-type': 'application/json' })
+    const headers = new Headers({ origin, cookie, 'content-type': 'application/json', 'x-request-id': clientRequestId, 'request-id': clientRequestId })
     if (clientIp) {
       headers.set('x-origin-secret', 'test-origin')
       headers.set('cf-connecting-ip', clientIp)
@@ -469,7 +470,7 @@ test.for([
   const managed = await (await request(sessions, admin, { action: 'list', userId: id })).json() as SessionItem[]
   assert.equal(managed.length, 2)
   assert.ok(managed.every((row: { current: boolean }) => !row.current))
-  const listing = await (await request(operators, admin, { action: 'list', query: 'EXAM', state: 'active' })).text()
+  const listing = await (await request(operators, admin, { action: 'list', query: 'EXAM', state: 'active', requestId: clientRequestId })).text()
   assert.equal(JSON.parse(listing).users.length, 1)
   assert.ok(!listing.includes('tokenHash') && !listing.includes('@cp-lt.invalid'))
   await request(operators, op, { action: 'list' }, 403)
@@ -548,6 +549,18 @@ test.for([
     assert.ok(auditRecords().some(record => record.event === 'auth.logout.succeeded' && record.actorId === id))
   })
   const records = auditRecords()
+  const requestUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+  const httpEvents = new Set(['admin.action.completed', 'admin.action.rejected', 'admin.action.failed', 'authz.access.denied', 'session.revoked', 'session.revoke.failed', 'auth.logout.succeeded', 'origin.rejected', 'rate_limit.blocked', 'turnstile.verification.rejected', 'turnstile.unavailable', 'venue.updated', 'cohost.changed', 'cohost.login', 'cohost.logout', 'comments.cleared', 'comments.acceptance_updated', 'player.kicked'])
+  for (const record of records) {
+    if (httpEvents.has(String(record.event)) && record.aggregated !== true) {
+      assert.match(String(record.requestId), requestUuid, String(record.event))
+    } else {
+      assert.equal(record.requestId, undefined, String(record.event))
+    }
+    assert.notEqual(record.requestId, clientRequestId)
+  }
+  const completedIds = records.filter(record => record.event === 'admin.action.completed').map(record => record.requestId)
+  assert.equal(new Set(completedIds).size, completedIds.length, '異なるHTTPリクエストでrequestIdを共有しない')
   const matches = (event: string, operation: string) => records.filter(record => record.event === event && record.operation === operation)
   for (const operation of completedOperations.filter(operation => !['invitation.issue', 'password_reset.issue'].includes(operation))) {
     assert.equal(matches('admin.action.completed', operation).length, 1, operation)
@@ -752,9 +765,13 @@ test.for([
   await request(pause, admin, { accessVersion, paused: true }, 409)
   await request(clear, admin, { accessVersion }, 409)
   assert.equal((await venueState()).commentsPaused, false)
+  for (const record of auditRecords()) {
+    if (httpEvents.has(String(record.event)) && record.aggregated !== true) assert.match(String(record.requestId), requestUuid, String(record.event))
+    else assert.equal(record.requestId, undefined, String(record.event))
+  }
   assert.match(logs, /"event":"comments.cleared"/)
   assert.doesNotMatch(logs, /"role":/)
-  assert.match(logs, /"event":"comments.acceptance_updated","commentsPaused":true,"changed":false/)
+  assert.ok(auditRecords().some(record => record.event === 'comments.acceptance_updated' && record.commentsPaused === true && record.changed === false))
   assert.equal(logs.includes('共同ホストの投稿'), false)
   for (const value of [issued.pin, credentials.pin, host.split('=')[1], encryptionKey, authSecret]) {
     assert.equal(logs.includes(value), false)

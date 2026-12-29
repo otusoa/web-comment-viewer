@@ -7,5 +7,5 @@ const changes = z.strictObject({ accessVersion: z.number().int().nonnegative(), 
 export default defineHandler(async event => {
   const { accessVersion, paused } = await readValidatedBody(event, changes)
   const role = await requireEmergencyOperator(event)
-  return event.context.venue.setCommentsPaused(accessVersion, paused, role)
+  return event.context.venue.setCommentsPaused(accessVersion, paused, role, event.context.requestId)
 })

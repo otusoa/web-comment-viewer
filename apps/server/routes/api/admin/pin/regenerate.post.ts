@@ -7,5 +7,5 @@ const regenerate = z.strictObject({ revision: z.number().int().nonnegative() })
 export default defineHandler(async event => {
   const { revision } = await readValidatedBody(event, regenerate)
   await requireAccount(event)
-  return event.context.venue.regenerate(revision)
+  return event.context.venue.regenerate(revision, event.context.requestId)
 })

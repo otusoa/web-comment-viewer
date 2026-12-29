@@ -36,8 +36,8 @@ test('通常64分類を上限とし、Overflowを固定6組に分離する', () 
   fill(logs)
   expect(emit).toHaveBeenCalledTimes(64)
   for (const [event, level] of Object.entries(rejectionLevels)) {
-    logs.record({ event, operation: 'connection.join', reason: 'missing', transport: 'websocket' }, level)
-    logs.record({ event, operation: 'login', reason: 'untrusted', transport: 'http' }, level)
+    logs.record({ event, operation: 'connection.join', reason: 'missing', transport: 'websocket', requestId: '11111111-1111-4111-8111-111111111111' }, level)
+    logs.record({ event, operation: 'login', reason: 'untrusted', transport: 'http', requestId: '22222222-2222-4222-8222-222222222222' }, level)
     logs.record({ event, operation: 'venue.enter' }, level)
   }
   expect(emit).toHaveBeenCalledTimes(70)

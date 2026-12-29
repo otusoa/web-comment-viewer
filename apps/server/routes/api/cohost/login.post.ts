@@ -23,7 +23,7 @@ export default defineHandler(async event => {
       setCookie(event, 'cp_lt_host_browser', browser, { ...options, path: '/api/cohost' })
     }
     const keys = { ip: getClientIp(event), browser }
-    const result = hosts.login(keys, /^[a-zA-Z2-9]{12}$/.test(pin) ? pin.toUpperCase() : '', version)
+    const result = hosts.login(keys, /^[a-zA-Z2-9]{12}$/.test(pin) ? pin.toUpperCase() : '', version, event.context.requestId)
     if (result.code === 'PIN_BLOCKED') {
       event.res.headers.set('retry-after', String(result.retryAfter))
       event.res.status = 429

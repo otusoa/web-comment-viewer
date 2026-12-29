@@ -6,7 +6,7 @@ export default defineHandler(event => {
     throw new HTTPError({ status: 403 })
   }
   const host = getCoHost(event)
-  if (host) event.context.venue.coHosts.logout(host.id)
+  if (host) event.context.venue.coHosts.logout(host.id, event.context.requestId)
   deleteCookie(event, coHostCookie, { path: '/' })
   return { ok: true }
 })

@@ -23,7 +23,11 @@ function actor(event: H3Event) {
 // 生の入力・戻り値・例外をロガーへ渡さず、固定属性の作成と出力を隔離する。
 export function writeOperatorAudit(event: H3Event, logEvent: string, operation: string | undefined,
   attributes: { targetUserId?: string; reason?: string; scope?: string; transport?: string } = {}) {
-  try { logger.info({ event: logEvent, operation, ...actor(event), ...attributes }) } catch { /* ログ障害で操作結果を変えない。 */ }
+  try {
+    logger.info({ event: logEvent, operation, ...actor(event), ...attributes,
+      ...(event.context.requestId ? { requestId: event.context.requestId } : {}),
+    })
+  } catch { /* ログ障害で操作結果を変えない。 */ }
 }
 
 export async function auditOperation<T>(event: H3Event, operation: Operation,

@@ -51,6 +51,8 @@ export function recordLogout(event: H3Event, actor: LogoutActor | undefined, res
   if (!actor || !response.ok) return
   try {
     if (event.context.db.select({ id: session.id }).from(session).where(eq(session.id, actor.sessionId)).get()) return
-    logger.info({ event: 'auth.logout.succeeded', operation: 'logout', actorId: actor.actorId, actorRole: actor.actorRole })
+    logger.info({ event: 'auth.logout.succeeded', operation: 'logout', actorId: actor.actorId, actorRole: actor.actorRole,
+      ...(event.context.requestId ? { requestId: event.context.requestId } : {}),
+    })
   } catch { /* DB不在を確認できなければ成功ログを出さない。 */ }
 }

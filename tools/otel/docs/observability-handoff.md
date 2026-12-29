@@ -48,11 +48,24 @@ OpenCodeでこの作業を再開するときは、最初に [AGENTS.md](../../..
 
 追加テストは `auth-audit.test.ts`（実Better Auth・SQLite、成功/拒否、ログアウト削除失敗/照会失敗/並行削除、Logger例外）と `operator-audit.test.ts`（結果・scope・対象確定・例外隔離・早期拒否時のbody非読取）。本番統合テストでも各操作の一度記録、DB障害を成功としないこと、自己一覧/リンク確認の非記録、秘密情報非出力を確認した。`pnpm test` は本番ビルドを含め21ファイル・162件成功（OTLP無効、SDK初期化失敗、Worker停止、配送先不通の既存経路も含む）。`pnpm server:typecheck` と `pnpm exec tsc -p tests` も成功。ライセンス情報確認警告（esbuild/drizzle-orm）は既存どおり残る。
 
-残る範囲：requestId生成/伝播、WebSocket拒否・権限失効の原因伝達と二重記録の整理、その他の専用管理イベントへのactor付与。BA内部Loggerに文言がない拒否（例：credential account欠落）や不明な基盤障害は、一律401/500補完を行わず網羅性を保証しない。後続Hookで応答が変わる構成やBA更新時は再確認する。実Grafana到達・Linux/Dockerでの今回差分は未検証。Outline・Railway・productionは更新せず、commit/pushもしない。
+この段階で残っていた範囲：requestId生成/伝播（HTTPは次節で実装）、WebSocket拒否・権限失効の原因伝達と二重記録の整理、その他の専用管理イベントへのactor付与。BA内部Loggerに文言がない拒否（例：credential account欠落）や不明な基盤障害は、一律401/500補完を行わず網羅性を保証しない。後続Hookで応答が変わる構成やBA更新時は再確認する。実Grafana到達・Linux/Dockerでの今回差分は未検証。Outline・Railway・productionは更新せず、commit/pushもしない。
+
+### HTTP requestId伝播（2026-12-30）
+
+運営者関連の追加実装後の依頼に基づき、HTTPのrequestIdだけを実装した。WebSocket監査とそのID伝播は後続工程に延期する。
+
+- 既存Nitroプラグインは `plugins/logger.ts`（起動/終了）と `plugins/database.ts`（DB・認証・発表場・requestフック）。新たな並列リクエスト管理機構は設けず、databaseのrequestフックで `utils/request-id.ts` を呼び、サーバー側UUIDを `event.req.context` に一度だけ設定する。H3からは同じ値を `event.context.requestId` として参照する。ヘッダー・本文のIDは読み取らず、生成失敗でもHTTP処理を停止せずID欠損を許容する。
+- `utils/operator-audit.ts` の共通HTTP監査出力と、`utils/auth-audit.ts` のログアウト成功へ明示的に渡す。既存の認可拒否・Origin拒否・レート制限・Turnstileの記録も同じ共通出力を使う。Better Auth内部Loggerとusername成功Hookは確定表に従ってIDなしを維持し、AsyncLocalStorageや共有状態による推測補完はしない。
+- 発表場更新/PIN再生成、共同ホスト設定/ログイン/ログアウト、コメント受付変更/消去のHTTPルートから既存サービスへ、任意のrequestId引数だけを追加する。HTTP管理操作の `player.kicked` にも既存の `kickPresenter` 経由で渡す。認証・認可・DB操作・切断動作・HTTP応答は変えず、`ws.*` の記録地点・属性は変更しない。
+- PinoとOTLPは既存の `projectLog` と同じ投影済みレコードを使う。イベント別Allowlistは変更せず、未知/不正型/UUID形式違反のIDを落とす。初回拒否にはそのHTTPのIDを付けられるが、通常/Overflowの分類キー・保持状態・集約出力へは取り込まない。起動・終了・管理者同期・定期削除・OTLP固定stderr診断へも追加しない。
+
+テストは `request-id.test.ts`（一度生成・同一HTTP内の共有・並行HTTP間の分離・クライアントID無視・body非読取・不正ID投影・生成例外隔離）、`logger.test.ts`（stdout/OTLP SDK入口一致、異なるHTTPの拒否集約）、`auth-audit.test.ts`（ログアウトへの伝播）、`rejection-logs.test.ts`（Overflowで個別IDを保持/出力しない）を追加・拡張。本番統合テストでは実際のNitro requestフックを経た各HTTP監査のUUID、別リクエスト間の分離、偽装ヘッダー/本文の無視、システム/WSログへの非付与を確認した。`pnpm test` は本番ビルドを含め22ファイル・181件成功。`pnpm server:typecheck` と `pnpm exec tsc -p tests` も成功。ライセンス情報確認警告（esbuild/drizzle-orm）は既存どおり残る。
+
+残る範囲はWebSocket監査、その他の専用管理イベントへのactor付与、保存先の閲覧監査機能など。HTTPログの実Grafana到達・今回差分のLinux/Docker試験は未実施。Outline・Railway・productionは更新せず、commit/pushもしない。
 
 ### 決定事項
 
-- `requestId` を採用する。信頼できる既存のリクエストID機構があれば再利用する。現行ツリーには該当する生成・伝播処理が見つからなかったため、実装案は Nitro の `request` フックでサーバー側が UUID を一度生成し、H3 の `event.context.requestId` から取得する方式とする。クライアント提供のヘッダーや本文の値は採用しない。
+- `requestId` を採用する。Nitro の既存 `request` フックでサーバー側が UUID を一度生成し、H3 の `event.context.requestId` から取得する方式をHTTP向けに実装した。クライアント提供のヘッダーや本文の値は採用しない。WebSocket監査への伝播は未実装。
 - 同一リクエストに直接対応する関連イベントで ID を共有し、イベント単位の Allowlist で許可する。WebSocket は握手時の拒否や握手結果に限り、同じリクエストの ID を取得できる場合に使う。接続確立後のメッセージ・切断、定期処理、起動・終了、複数リクエストにまたがる集計には付けない。
 - `category` は追加しない。`auth.*`、`origin.*`、`ws.*` など既存方針の `event` 名の名前空間を Grafana での検索・集計に使う。`operation` は同じイベント内の操作、`reason` は判定理由、`actorId` は実行者、`targetUserId` は対象者、`instanceId` はプロセス起動単位の識別に使う。`requestId` はイベント間の照合に使い、Loki のインデックスラベルにはしない。
 - 実行者は Better Auth の認証済み `user.id` と `actorRole` で記録する。現行の管理者IDは `admin`、新規運営者IDは UUID。`targetUserId` は対象アカウントが確定した他ユーザー向け管理操作に限定する。未認証の認証失敗と共同ホストには Better Auth の `actorId` を付けない。メールアドレス、ユーザー名、パスワード、Cookie、PIN、認証ヘッダー、セッションIDやトークンは出力から除外する。
@@ -102,7 +115,7 @@ Better Auth 1.7.32の `logger.log` は既知の固定メッセージを固定rea
 ### 未決定・未検証事項
 
 - 集約の64バケット・出力属性とWebSocketイベント・理由コードは下記照合結果で確定。overflow表現と固定operation一覧を残す。Better Authの取得地点とログアウト確認方式は決定済みで、実行検証を残す。通常の再接続の識別と切断原因の判定は実装時に検証する。保存先側で取得できるログ閲覧イベントは環境ごとに未確認。
-- 現行の Nitro `request` フックは DB・認証・Origin・発表場の情報をリクエストコンテキストに設定している。IDの生成と伝播は未実装。HTTP の早期拒否と WebSocket Upgrade でフックが実行され、イベント側から同じコンテキストを参照できるかは実装時に確認する。
+- 現行の Nitro `request` フックは DB・認証・Origin・発表場の情報とHTTP requestIdをリクエストコンテキストに設定する。HTTPの早期拒否を含む伝播は本番ビルドのローカル統合テストで確認済み。WebSocket Upgradeの監査伝播は後続工程で検証する。
 
 ### 拒否集約の確定属性とWebSocket経路の照合
 

@@ -22,7 +22,7 @@ export function createCoHosts(db: ReturnType<typeof openDatabase>, read: () => t
   }
   reveal()
 
-  function change(revision: number, hours: number | 'untilClose' | null) {
+  function change(revision: number, hours: number | 'untilClose' | null, requestId?: string) {
     db.transaction(tx => {
       const current = read()
       if (current.revision !== revision || (hours === 'untilClose' && !current.isOpen)) {
@@ -39,11 +39,11 @@ export function createCoHosts(db: ReturnType<typeof openDatabase>, read: () => t
     })
     revokeCoHosts()
     statsChanged()
-    logger.info({ event: 'cohost.changed', hours }, '共同ホストの認証設定を更新しました')
+    logger.info({ event: 'cohost.changed', hours, requestId }, '共同ホストの認証設定を更新しました')
     return reveal()
   }
 
-  function login(keys: CoHostKeys, input: string, version: number) {
+  function login(keys: CoHostKeys, input: string, version: number, requestId?: string) {
     const state = read()
     if (state.coHostAccessVersion !== version) throw new HTTPError({ status: 409 })
     const result = verifyPin(db, keys, input, () => reveal().pin)
@@ -54,7 +54,7 @@ export function createCoHosts(db: ReturnType<typeof openDatabase>, read: () => t
     db.insert(coHostSession).values({
       id: randomUUID(), tokenHash: tokenHash(token), venueId: state.id, accessVersion: version, expiresAt,
     }).run()
-    logger.info({ event: 'cohost.login' }, '共同ホストがログインしました')
+    logger.info({ event: 'cohost.login', requestId }, '共同ホストがログインしました')
     return { code: 'OK', token, expiresAt } as const
   }
 
@@ -72,10 +72,10 @@ export function createCoHosts(db: ReturnType<typeof openDatabase>, read: () => t
         ))).get()
   }
 
-  function logout(id: string) {
+  function logout(id: string, requestId?: string) {
     db.delete(coHostSession).where(eq(coHostSession.id, id)).run()
     revokeCoHosts(id)
-    logger.info({ event: 'cohost.logout' }, '共同ホストがログアウトしました')
+    logger.info({ event: 'cohost.logout', requestId }, '共同ホストがログアウトしました')
   }
 
   return { reveal, change, login, find, logout, version: () => read().coHostAccessVersion }

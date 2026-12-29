@@ -104,6 +104,7 @@ test('ログアウト前に認証した対象のDB不在を確認した場合だ
   const response = await login()
   const cookie = response.headers.getSetCookie()[0].split(';')[0]
   const current = event(cookie)
+  current.context.requestId = '33333333-3333-4333-8333-333333333333'
   const actor = await captureLogoutActor(current)
   expect(actor).toMatchObject({ actorId: id, actorRole: 'operator' })
   vi.mocked(logger.info).mockClear()
@@ -112,7 +113,7 @@ test('ログアウト前に認証した対象のDB不在を確認した場合だ
   const result = await request('sign-out', {}, cookie)
   expect(result.status).toBe(200)
   recordLogout(current, actor, result)
-  expect(logger.info).toHaveBeenCalledExactlyOnceWith({ event: 'auth.logout.succeeded', operation: 'logout', actorId: id, actorRole: 'operator' })
+  expect(logger.info).toHaveBeenCalledExactlyOnceWith({ event: 'auth.logout.succeeded', operation: 'logout', actorId: id, actorRole: 'operator', requestId: current.context.requestId })
   expect(JSON.stringify(vi.mocked(logger.info).mock.calls)).not.toContain(actor!.sessionId)
 })
 

@@ -152,8 +152,9 @@ test('拒否の初回と集約をstdout・OTLPへ同じ属性・Severityで投�
   const secret = 'private-output-error\nsecret'
   const input = { event: 'authz.access.denied', actorId: 'admin', actorRole: 'admin', operation: 'venue.update', reason: 'insufficient_permission', transport: 'http', requestId: '11111111-1111-4111-8111-111111111111', password: secret, cookie: secret, token: secret, pin: secret, body: secret, headers: { authorization: secret }, err: new Error(secret), msg: secret }
   logger.warn(input, secret)
-  logger.warn(input, secret)
+  logger.warn({ ...input, requestId: '22222222-2222-4222-8222-222222222222' }, secret)
   expect(state.stdout).toHaveLength(1)
+  expect(JSON.parse(state.stdout[0]).requestId).toBe(input.requestId)
   vi.advanceTimersByTime(60_000)
   expect(state.stdout).toHaveLength(2)
   for (const [index, line] of state.stdout.entries()) {
@@ -167,6 +168,27 @@ test('拒否の初回と集約をstdout・OTLPへ同じ属性・Severityで投�
   expect(summary).not.toHaveProperty('actorId')
   expect(JSON.stringify([state.stdout, state.emit.mock.calls])).not.toContain('private-output-error')
   await shutdownLogs()
+})
+
+test('サーバー生成の同一requestIdをHTTP監査のstdout・OTLP双方で共有する', async () => {
+  const { H3Event } = await import('h3')
+  const { initializeRequestId } = await import('../utils/request-id')
+  const { writeOperatorAudit } = await import('../utils/operator-audit')
+  const event = new H3Event(new Request('http://localhost/api/admin/operators', {
+    headers: { 'x-request-id': '55555555-5555-4555-8555-555555555555' },
+  }))
+  initializeRequestId(event)
+  writeOperatorAudit(event, 'admin.action.completed', 'operator.list')
+  writeOperatorAudit(event, 'admin.action.completed', 'invitation.issue')
+  expect(state.stdout).toHaveLength(2)
+  expect(event.context.requestId).toMatch(/^[0-9a-f-]{36}$/)
+  expect(event.context.requestId).not.toBe(event.req.headers.get('x-request-id'))
+  for (const [index, line] of state.stdout.entries()) {
+    const { msg, time, level, ...attributes } = JSON.parse(line)
+    expect(attributes.requestId).toBe(event.context.requestId)
+    expect(state.emit.mock.calls[index][0]).toEqual({ body: msg, attributes, timestamp: Date.parse(time), severityNumber: 9, severityText: 'info' })
+    expect(level).toBe(30)
+  }
 })
 
 test('出力障害を隔離し、他方の出力先を継続する', async () => {
