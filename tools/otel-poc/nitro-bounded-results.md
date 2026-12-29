@@ -15,7 +15,7 @@
 `OTEL_LOGS_EXPORTER=otlp` と既存のエンドポイント設定に加え、`CPLT_OTLP_BUFFER=bounded` を指定した場合だけ実験的な有限キューを使う。既存の標準キューは比較・切り戻し用に利用できる。CollectorやComposeの共通イメージ設定に変更はない。
 
 - 旧試作の32 MiB固定領域を事前確保せず、投影済みSDKレコードを件数2,048件、概算2 MiBまで保持する。送信中も上限に含め、上限超過は新着を破棄する。有限キュー利用時は、投影済み属性からSDKへ直接記録する。満杯時はPinoの標準出力を継続し、SDK側のレコード生成を省く。バイト数は本文・属性のUTF-8長にレコードごとに256 Bを足した会計値で、V8とWorkerを含むRSSの上限ではない。
-- 公式Exporterに渡すのは同時に最大1バッチ、1バッチ最大32件。通常の試行は1.5秒を設定し、残り保持時間に1.5秒の余裕がないレコードは送らない。60秒の保持期限内で250 ms〜2秒の指数バックオフを使う。公式Exporter内部の再試行も有効なため、アプリ側の失敗カウンターはSDKの試行すべてを数えるものではない。
+- 公式Exporterに渡すのは同時に最大1バッチで、バッチ上限は既定256件（`CPLT_OTLP_BATCH_SIZE` で32〜256件の整数を指定可能）。通常の試行は1.5秒を設定し、残り保持時間に1.5秒の余裕がないレコードは送らない。60秒の保持期限内で250 ms〜2秒の指数バックオフを使う。公式Exporter内部の再試行も有効なため、アプリ側の失敗カウンターはSDKの試行すべてを数えるものではない。
 - 公開結果の失敗コードからはHTTP恒久失敗・一時失敗を完全に区別できない。期限まで再試行し得る。成功値はExporterによる成功判定であり、受信側の部分成功や配送の重複がないことまでは保証しない。
 - Worker異常終了を検知したら待機ログを破棄し、そのプロセスでのOTLP送信を停止する。標準出力とヘルスチェックは利用できる。状態遷移と終了集計はアプリの標準エラーに出力し、OTLPに依存しない。終了時は従来どおり1秒の予算で送信を止め、残ったWorkerを終了させる。
 
@@ -39,11 +39,11 @@ $repoPath = (Get-Location).Path
 docker run --rm --network none --mount "type=bind,source=$repoPath,target=/repo,readonly" -e NODE_PATH=/app/.output/server/node_modules -e CPLT_OTLP_BUFFER=bounded cplt:bounded-logging node /repo/tools/otel-poc/recovery-redaction.mts
 ```
 
-負荷ルートは専用の試験Dockerfileだけが追加する。試験は内部Dockerネットワークで行い、アプリ・模擬受信器を外部公開しない。Workerの強制終了注入も試験専用のpreloadだけで行う。既存の終了試験B・C・Dは、3件目の起動ログを出した後、定時送信が始まる前にSIGTERMを送るよう試験用preloadから同期する。Railwayの実環境検証は今回の対象外。
+負荷ルートは専用の試験Dockerfileだけが追加する。試験は内部Dockerネットワークで行い、アプリ・模擬受信器を外部公開しない。Workerの強制終了注入も試験専用のpreloadだけで行う。既存の終了試験B・C・Dは、3件目の起動ログを出した後、定時送信が始まる前にSIGTERMを送るよう試験用preloadから同期する。アプリの負荷・終了試験はローカルDockerで行い、Railwayの実環境検証は対象外とする（Railway `mac-stage` でのCollector側WAL復旧の検証は [配送性能とRailway復旧の評価](delivery-evaluation.md) を参照）。
 
 ## Nitroの実測
 
-DockerのLinuxコンテナ、Nitroの本番ビルドに試験ルートを足した構成。各条件1回。入力の256 B・16 KiBは除去対象の属性と本文のサイズで、Protobufをそのサイズに水増しした試験ではない。ピークRSSは送信元プロセス全体、HeapとExternalはメインスレッドのサンプル。終了時間はSIGTERMからNodeの終了イベントまで。失敗応答での観測数は試行の延べ数で、送信成功として扱わない。
+DockerのLinuxコンテナ、Nitroの本番ビルドに試験ルートを足した構成（この表はバッチ32件だった時点の測定）。各条件1回。入力の256 B・16 KiBは除去対象の属性と本文のサイズで、Protobufをそのサイズに水増しした試験ではない。ピークRSSは送信元プロセス全体、HeapとExternalはメインスレッドのサンプル。終了時間はSIGTERMからNodeの終了イベントまで。失敗応答での観測数は試行の延べ数で、送信成功として扱わない。
 
 | 入力 | 受信先 | ピークRSS / Heap / External MiB | CPU ms | 負荷ログ受信または試行観測 | 負荷ログ破棄 | 終了 ms |
 |---|---|---:|---:|---:|---:|---:|

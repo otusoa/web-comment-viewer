@@ -40,6 +40,12 @@ Nitroの試験ルートから許可済みの同一イベントを3秒間投入�
 
 検証用受信器は [railway-wal-probe.mjs](railway-wal-probe.mjs)。まず `POC_BLOCK=1` で下流が503を返す間に `POC_SEND=1` で一度だけマーカーを送信する。Collectorを同じVolume付きで再デプロイし、永続キューを読み直したことを確認してから、受信器を `POC_BLOCK=0`、`POC_SEND=0` で再起動する。新規の送信を止めた状態でマーカーが受信されれば、送信元再送と区別してWALの復旧を確認できる。
 
+### mac-stageの検証結果
+
+2026-12-29 06:19〜06:21 UTC（1回の観測）。下流を503で遮断（`POC_BLOCK=1`）した状態でマーカー `poc.macstage.wal` を一度だけ送り、CollectorがHTTP 200で受理し、受信器には `{"stage":"blocked","matched":true}` の拒否が繰り返し観測された。その後、同じVolumeを接続したままCollectorを再デプロイし、受信器を `POC_BLOCK=0`、`POC_SEND=0`（新規送信なし・受信のみ許可）へ切り替えた。06:21:18.251 UTCに `{"stage":"received","matched":true}` が1件記録され、送信元の再送ではなくCollector側のWALから復旧して配信されたことを確認できた。
+
+検証後は専用サービス `otel-wal-collector`・`otel-wal-probe` とVolume `otel-wal-mac-stage`を削除済み。`mac-stage` には既存の `web-comment-viewer` のみが残り、Online・異常報告0件・保留中の変更なしを再確認している。アプリ本体の負荷・終了試験はローカルDockerで行っており、この実環境検証はCollectorのWAL復旧のみを対象とする。
+
 ## 再現と判断
 
 ```powershell
