@@ -1,102 +1,76 @@
-# Codex向け実装ブリーフ
+# LTだんまくん（CP-LT）作業ガイド
 
-## *Abstract*
+このリポジトリで調査・実装・レビュー・文書更新を行うエージェント向けの共通ルールです。個別の依頼で指定された範囲と条件を優先してください。
 
-*CP-LT is a faithful functional port of* [*yuito-it/discord-comment-viewer*](https://github.com/yuito-it/discord-comment-viewer) *from React/Next.js and Express/Socket.IO to Vue 3/Vite and standalone Nitro/H3/CrossWS. Remove all Discord-specific functionality. Preserve the working single-room workflow, screen capture, fullscreen player, web comment submission and scrolling comment overlay. Do not redesign the product or implement future features during this phase.*
+## プロジェクト
 
-## 背景・企画意図
+LTだんまくん（CP-LT）は、イベント参加者のコメントを登壇者の発表画面に重ねて表示するWebアプリケーションです。参加者のコメント投稿、開催管理、登壇者の画面収録と弾幕表示を提供します。
 
-移植元はイベントで登壇者の画面に視聴者のコメントを重ねるアプリである。開発者はVue・TypeScript・Nitroに比較的習熟しているため、既存のユーザー体験を保ちながら技術基盤を変更する。移植完了後に汎用化を検討するが、現段階では新規プロダクトの全面設計を行わない。
+現在の構成や機能は、古い移植ブリーフや過去の研究ノートから推定せず、作業ツリーと現行コードで確認してください。移植元のDiscord固有機能は対象外です。
 
-## 実装担当者への指示
+## 先に参照する資料
 
-* 最初に移植元のソースコードと作業対象リポジトリの現状を確認する。既存の変更を無断で上書きしない。
-* 親ページの確定仕様を優先する。本ページは実装向けの補足であり、矛盾や重大な不明点は担当者に確認する。
-* 元コードの利用・改変・再配布の許諾は未確認。直接コピーする前に確認する。
-* Discord Bot、Discord SDK、トークン設定、チャンネル監視を移植しない。
-* 未確定の機能を独断で追加しない。依存関係のバージョンや具体的なAPIパスなどは互換性を確認して決定し、記録する。
+変更内容に関係する資料を確認してください。すべてのWikiを毎回読む必要はありません。
 
-## Source mapping
+- [利用ガイド](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/5yip55so44ks44kk44oj-m1p3xTZuHc)：参加者・登壇者・管理者の操作
+- [導入・運用ガイド](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/5bco5ywl44o76ygl55so44ks44kk44oj-9Q6bdKpc4U)：セットアップ、セルフホスト、設定、運用
+- [開発者向けガイド](https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/6zal55m66icf5zcr44gr44ks44kk44oj77yi5bel5lql5lit77yj-0DL0odNfB0)：開発情報と関連資料（工事中の項目あり）
+- [CP-LT Wikiの索引・研究ノート](https://outline-wiki.pitamai.com/doc/cp-lt-y8XD3LpI8c)：アーキテクチャ、品質保証、設計・調査記録。研究ノートには現行実装と異なる古い記録が含まれる
+- [保守用ガイド「各ファイルの詳細」](https://outline-wiki.pitamai.com/doc/5zce44ov44kh44kk44or44gu6kmz57sw-mFtDTISKzT)：変更箇所から関連コードを探すための補助資料。記載時点を確認し、現在のコードと照合する
+- [README](README.md)：リポジトリ内の概要、利用上の注意、開発・運用情報
+- [GitHubリポジトリ](https://github.com/otusoa/web-comment-viewer)：ソースコード、Issue、Pull Request
+- [GitHub Releases](https://github.com/otusoa/web-comment-viewer/releases)：リリース情報と配布物
 
-| 移植元 | 移植先・責務 |
-|-----|--------|
-| pages/index.jsx | Vueのトップページ。利用可能な単一ルームへの導線 |
-| pages/rooms/1/post.jsx | コメント投稿画面 |
-| pages/rooms/1/player.jsx | 画面キャプチャ、全画面、コメント受信・表示 |
-| pages/how/index.jsx | 使い方ページ |
-| components/DanmakuComments.jsx | Vue弾幕コンポーネント。CSS Animationへ変更 |
-| api/server.js | NitroのHTTP API、コメントストア、CrossWS配信 |
-| api/discord.js | 移植しない  |
-| styles/globals.css | 共通SCSSおよびScoped SCSS |
+### 資料の使い分け
 
-元のトップページには7ルームの定義があるが、実際のページと有効なAPIはルーム1のみ。無効な6ルームは移植対象外。
+1. 利用者向けの現行操作は利用ガイド、導入や運用の手順は導入・運用ガイドを参照する。
+2. 技術判断を変える作業では、該当する設計・仕様ページと、そのページが示す状態（決定済み、提案、未実施など）を確認する。
+3. Wikiの研究・設計記録は、現行仕様や実装済み機能と同一視しない。特に「工事中」「未実装」「未検証」「過去時点」とある記述を完了済みの根拠にしない。
+4. 実装の現在の挙動はコードとテストで確認する。Wikiとコードに差があれば、差分と参照したページを報告し、依頼なしに設計を変更しない。
+5. 変更に伴って利用者向け手順や仕様説明が古くなる場合は、関連文書も更新対象に含める。
 
-## Architecture and constraints
+## 作業の進め方
 
-* pnpm Workspace: apps/web、apps/server、packages/shared。全アプリコードはTypeScriptを基本とする。
-* Vue 3 + Vite + Vue Router、SCSS + Scoped CSS。
-* Standalone Nitro + H3 + CrossWS。開発時はViteプロキシでHTTPとWebSocketを転送する。
-* 本番はVueの静的成果物をNitroから配信する単一Dockerコンテナ。SPAルートへの直接アクセスに対応し、APIやWebSocketをSPAフォールバックで上書きしない。
-* サーバーは単一インスタンス、インメモリ。映像はサーバーへ送信しない。
-* Nitro/CrossWSの実際のバージョンに適合する公開APIを確認する。HTTPハンドラーからWebSocket購読者への配信経路を実際に検証する。
+- 変更前に作業ツリー、関連コード、既存テスト、必要なWiki資料を確認する。
+- 既存の変更を上書き・破棄しない。差分がある場合は保持したまま作業する。
+- 依頼された目的と範囲に沿って変更し、無関係なリファクタリングや将来機能を追加しない。
+- 既存の利用フロー、画面構成、用語を尊重する。仕様が曖昧または資料間で矛盾する場合は、影響する判断を独断で確定しない。
+- 確認済みの事実、推測、未検証事項を区別する。実施していないテストや本番確認を成功扱いしない。
+- 実装後の確認は依頼内容と変更リスクに合わせる。テストを実行した場合はコマンドと結果を報告する。
+- ユーザー向けUI・文書は日本語を基本とする。コードコメントを追加する場合は日本語で記述する。
+- 秘密情報、認証情報、個人情報を出力・コミット・不要なログへ含めない。
 
-## Functional contract
+## 技術上の前提
 
-| 項目  | 要件  |
-|-----|-----|
-| 投稿  | HTTP POST。正常なコメントを保存し配信する |
-| 履歴  | HTTP GET。最新100件を保持し古い順に削除 |
-| コメント | id、text、createdAtを共有型で定義する案。IDは衝突しないようにする |
-| 入力  | 最大200文字、空白のみ拒否、クライアント・サーバー双方で検証 |
-| Rate Limit | 同一IPから1秒に1回。信頼できるプロキシ設定を考慮 |
-| 配信  | WebSocketで新規コメントを配信 |
-| 再接続 | 3秒間隔・無制限。接続状態を表示しキャプチャを維持 |
-| 履歴の再生 | 切断中のコメントを弾幕として再生しない |
-| 描画  | CSS transform/keyframesで右から左へ。縦位置ランダム、animationendで削除 |
-| キャプチャ | getDisplayMedia、MediaStream、Fullscreen API |
-| UI  | 元の画面構成・操作性・暫定デザインを維持 |
+アーキテクチャやバージョンを変更する場合は、必ず現在の`package.json`、lockfile、設定、実装を確認してください。以下はリポジトリの背景を読むための要約であり、現在の構成を保証する仕様ではありません。
 
-数値は暫定値。APIパス、エラー形式、イベント名、ID形式は未確定であり、共有型と実装に整合する最小構成を提案する。HTMLは解釈せずテキストとして描画する。
+- Vue 3、Vite、Vue Routerを用いたWeb画面
+- Nitro/H3を用いたサーバー、HTTP API、WebSocket
+- pnpm Workspaceによるパッケージ管理
+- 画面収録映像はブラウザ内で処理し、サーバーへ送信しない
+- 本番配信、データ保存、認証、プロキシ構成は変更時に現行コードと導入・運用ガイドで確認する
 
-## Non-goals
+## データベースとマイグレーション
 
-複数ルーム、動的ルーム管理、認証・権限、NGワード、モデレーション、データベース、デザイン刷新、表示設定追加、映像のサーバー配信、分散構成は対象外。
+- Drizzleのマイグレーションを変更するとき、`.sql`や`meta/*_snapshot.json`を手作業で作成・編集しない。
+- スキーマを変更し、プロジェクトで定めたDrizzleコマンドからマイグレーション成果物を生成する。
+- 適用済みマイグレーションの履歴を変更・削除しない。起動時の自動マイグレーション方式を維持する。
+- 適切な生成・検証コマンドは`package.json`と導入・運用ガイドで確認する。
 
-# コミットメッセージの作成ルール
+## ドキュメントと外部サービス
 
-コミットメッセージの生成を依頼された場合は、変更内容を確認したうえで、Conventional Commits形式の候補を1つだけ日本語で出力してください。依頼がない限り、コミットの作成・実行やChangelogenの実行は行わないでください。
+- Wikiを更新する場合は該当ページの現行内容を先に取得し、関係する箇所を保って編集する。
+- 設計判断、実装済み事実、PoC結果、未検証事項を混同しない。Wikiに結果を反映した場合は再取得して反映を確認する。
+- Issue、Pull Request、メール、チャットなど外部への書き込みは、依頼者が明示的に依頼した場合に限る。
 
-出力は次の1行と、必要に応じた詳細行だけにしてください。前置き、確認質問、コードブロックは不要です。
+## コミットメッセージ
 
-## 形式
+コミットメッセージの作成を依頼された場合は、変更内容を確認し、Conventional Commits形式の日本語候補を1つだけ出力してください。依頼がない限りコミット作成・実行やChangelogenの実行は行いません。
 
-```text
-<type>(<scope>): <変更内容>
-```
+形式：`<type>(<scope>): <変更内容>`
 
-- `type` は変更内容に最適なものを1つ選ぶ
-- `scope` は対象の機能・パッケージ・ファイル名を簡潔に書く。不要なら省略する
-- 変更内容は日本語で、命令形ではなく「何を変更したか」を短く書く。また体言止めに近い書き方にして
-- 1行目は72文字以内を目安にし、末尾に句点を付けない
-  - 2行目以降は、必要に応じて変更の目的や影響を簡潔に書く（複数行可、できれば最初の一行を除く、数段落（2から3）ぐらいで構成して、内容が薄かったら省略して構わない）
-- 実装の詳細や推測は書かず、変更の目的と影響を優先する
-
-変更内容が判断できない場合は、先に作業ツリーと直近の差分を確認してください。それでも判断できない場合だけ、必要な情報を簡潔書いてください。
-
-## 種類
-
-`feat` 機能追加、`fix` バグ修正、`refactor` リファクタリング、`docs` ドキュメント、`style` スタイル変更、`test` テスト、`build` ビルド、`ci` CI、`perf` パフォーマンス改善、`types` 型定義、`chore` その他の保守
-
-## 例
-
-```text
-feat(button): 無効状態のスタイルを追加
-fix(useLism): 属性名の変換ミスを修正
-refactor(core): アダプターの型定義を整理
-types(core): LismUI-Vueの型定義を追加
-docs: LismCSSの導入手順を更新
-test: Buttonコンポーネントの状態を追加検証
-chore(deps): lism-cssを更新
-```
-
-破壊的変更がある場合は、`!` または本文の `BREAKING CHANGE:` で明示してください。複数の変更がある場合は、最も重要な変更をtypeと要約に反映してください。
+- 変更内容は命令形ではなく、何を変更したかを短く記載する。末尾に句点を付けない。
+- `scope`が不要なら省略する。1行目は72文字以内を目安にする。
+- 必要な場合のみ、目的や影響を本文に追加する。
+- 破壊的変更は`!`または`BREAKING CHANGE:`で明示する。
+- 主なtype：`feat`、`fix`、`refactor`、`docs`、`style`、`test`、`build`、`ci`、`perf`、`types`、`chore`
