@@ -21,5 +21,50 @@ services:
       retries: 3
       start_period: 15s
 
+  # CollectorのWAL領域を初期化する（otelプロファイル使用時に1回だけ実行）
+  otel-collector-init:
+    profiles: [otel]
+    image: alpine:3.21
+    restart: "no"
+    volumes:
+      - otel-collector-wal:/var/lib/otelcol
+    # WALディレクトリをCollector実行UID/GID 10001:10001・0700で作成する
+    command:
+      - sh
+      - -c
+      - mkdir -p /var/lib/otelcol/wal && chown 10001:10001 /var/lib/otelcol/wal && chmod 700 /var/lib/otelcol/wal
+
+  # 任意のOTLPログCollector。既定では起動せず、HTTPも外部に公開しない
+  # 起動には .env の GRAFANA_CLOUD_* とSecretsファイルの指定が必要
+  otel-collector:
+    profiles: [otel]
+    image: otel/opentelemetry-collector-contrib:0.167.0
+    user: "10001:10001"
+    restart: "on-failure:2"
+    depends_on:
+      otel-collector-init:
+        condition: service_completed_successfully
+    command: [--config=/etc/otelcol-contrib/phase1d.yaml]
+    environment:
+      GRAFANA_CLOUD_INSTANCE_ID: ${GRAFANA_CLOUD_INSTANCE_ID:-}
+      GRAFANA_CLOUD_OTLP_ENDPOINT: ${GRAFANA_CLOUD_OTLP_ENDPOINT:-}
+      GRAFANA_CLOUD_API_KEY_FILE: /run/secrets/grafana_token
+      CPLT_OTLP_HTPASSWD_FILE: /run/secrets/otlp_htpasswd
+      CPLT_QUEUE_BYTES: ${CPLT_QUEUE_BYTES:-67108864}
+      GOMEMLIMIT: 192MiB
+    volumes:
+      - ./tools/otel-poc/collector-phase1d.yaml:/etc/otelcol-contrib/phase1d.yaml:ro
+      - otel-collector-wal:/var/lib/otelcol
+    secrets: [grafana_token, otlp_htpasswd]
+
 volumes:
   cp-lt-data:
+  otel-collector-wal:
+
+secrets:
+  # Grafana Cloud送信用トークン（logs:write に限定した1行のファイル）
+  grafana_token:
+    file: ${CPLT_GRAFANA_TOKEN_FILE:-./.secret-grafana-token}
+  # Collector受信用Basic認証（bcrypt形式のhtpasswd）
+  otlp_htpasswd:
+    file: ${CPLT_OTLP_HTPASSWD_FILE:-./.secret-otlp-htpasswd}

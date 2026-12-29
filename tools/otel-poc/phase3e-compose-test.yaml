@@ -1,0 +1,42 @@
+# Phase 3-E検証専用のCompose上書きファイル（製品構成には含めない）
+# 使い方（リポジトリルートから、PHASE3E_SECRET_DIR にダミーSecretを配置したディレクトリを指定）:
+#   docker compose -p phase3e -f compose.yaml -f tools/otel-poc/phase3e-compose-test.yaml --profile otel up -d
+#
+# - アプリはローカルビルドの cplt:phase3e を使う（GHCRイメージをPullしない）
+# - Collectorの送信先を実Grafana Cloudの代わりに模擬受信器へ向ける
+# - Secretsはダミー値のファイルに置き換える
+services:
+  cp-lt:
+    image: cplt:phase3e
+    environment:
+      # 検証環境の .env に開発用テストキーが入っていても本番ビルドで起動できるように無効化
+      TURNSTILE_ENABLED: 'false'
+      # PHASE3E_OTLP=otlp のときだけOTLP送信を有効化（既定は無効＝Collectorなしの導入と同じ条件）
+      # PHASE3E_APP_AUTH は base64(cplt-app:<パスワード>)。誤認証試験では誤った値を渡す
+      OTEL_LOGS_EXPORTER: ${PHASE3E_OTLP:-}
+      OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: http://otel-collector:4318/v1/logs
+      OTEL_EXPORTER_OTLP_LOGS_HEADERS: authorization=Basic%20${PHASE3E_APP_AUTH:-}
+
+  otel-collector:
+    environment:
+      GRAFANA_CLOUD_INSTANCE_ID: phase3e-test
+      GRAFANA_CLOUD_OTLP_ENDPOINT: http://mock-grafana:4318
+      GRAFANA_CLOUD_API_KEY_FILE: /run/secrets/grafana_token
+      CPLT_OTLP_HTPASSWD_FILE: /run/secrets/otlp_htpasswd
+
+  # 実Grafana Cloudの代わりの模擬OTLP受信器（otelプロファイルでのみ起動）
+  mock-grafana:
+    profiles: [otel]
+    image: node:24-alpine
+    restart: unless-stopped
+    command: [node, /mock/phase3e-mock-downstream.mjs]
+    volumes:
+      - ./tools/otel-poc/phase3e-mock-downstream.mjs:/mock/phase3e-mock-downstream.mjs:ro
+    environment:
+      MODE: ${PHASE3E_DOWNSTREAM_MODE:-200}
+
+secrets:
+  grafana_token:
+    file: ${PHASE3E_SECRET_DIR:?set PHASE3E_SECRET_DIR}/grafana_token
+  otlp_htpasswd:
+    file: ${PHASE3E_SECRET_DIR}/otlp_htpasswd

@@ -4,7 +4,9 @@ OpenCodeでこの作業を再開するときは、最初に [AGENTS.md](../../AG
 
 ## 再開地点
 
-- 引き継ぎ開始時の作業ツリーはクリーン。Phase 3-Dまでの4コミットはHEADに存在する。本引き継ぎによる変更は文書のみ。
+- 2026-12-29、Phase 3-Eの優先度1（ローカルDocker Compose統合）を実装・検証した。作業ツリーには未コミットの変更がある（`compose.yaml`・`.env.example` の編集と検証資産の追加。コミットには明示的な許可が必要）。内容は [Phase 3-Eの検証記録](phase3e-compose-results.md) を参照。
+- 製品 `compose.yaml` に任意の `otel` プロファイルとしてCollector（Phase 1-D設定の再利用）とWAL初期化コンテナを追加した。既定のCollectorなし導入は変わらない。Collectorなし・あり・誤認証・停止復帰をローカルDockerで実測検証済み。
+- Phase 3-Eの残作業はRailway `mac-stage` の統合計画（差分と適用計画を提示し承認を得る）と実Grafana Cloudへの実ログ到達確認（実トークンが必要）。
 - 次のロードマップ項目は **Phase 4のSecurity-aware Logging設計**。認証、認可、セッション、運用操作、レート制限、Origin検証、WebSocket、インフラの各イベントについて、イベント名・Severity・許可属性・記録条件・機密情報の扱いを定義する。新しい実装フェーズは依頼範囲を確認して着手する。
 - Collectorから独立したPino標準出力、Allowlist投影、任意のOTLP、キュー上限、Nitro標準ライフサイクルを維持する。Phase 4では既存イベントと呼び出し箇所を先に棚卸しする。
 - Railway `mac-stage` は引き継ぎ時の読み取り照会で `web-comment-viewer` と `otel-wal-collector-poc` が `SUCCESS`、保留変更なし。Phase 1-C試験Volume `otel-phase1c-restart-data` は未接続のまま保持されている。Collector設定や本番環境を変更する場合は、個別の依頼と承認を確認する。
@@ -20,6 +22,7 @@ OpenCodeでこの作業を再開するときは、最初に [AGENTS.md](../../AG
 | Phase 3-B：Workerと有限キュー | `3bc174d` | 送信中を含め2,048件・概算2 MiB・保持60秒。同時1バッチ・既定最大256件。満杯時はOTLPの新着を破棄。公式Exporterが一時エラーを再試行し、アプリは最終失敗したバッチを再投入しない。Worker異常終了後はそのプロセスのOTLPを停止。 |
 | Phase 3-C：OTLP通信と認証 | `894f6a5` | 公式HTTP/Protobuf、Basic認証、環境変数とSecretファイル。ローカルComposeで認証なし・誤認証は401、正常は200。256件の非圧縮バッチは1 MiB未満。Grafana Exploreで合成ログの到達を利用者が確認。 |
 | Phase 3-D：障害・終了処理 | `e0120e9` | Nitroのshutdown・closeで同じ冪等な終了処理を共有。OTLP待機予算は1秒。期限に達すると送信中・待機中のレコードを解放しWorkerを終了。障害・高負荷のLinux Docker試験9ケースとSIGTERM試験7ケースが成功。 |
+| Phase 3-E：Compose・Railway統合 | 未コミット | 優先度1のローカルCompose統合のみ実施・検証済み。`otel` プロファイルでCollectorを任意導入でき、なし・あり・誤認証・停止復帰を実測確認。Railway統合と実Grafana到達は未着手。 |
 
 Phase 3-Dの既存実行結果は `pnpm test` で17ファイル・82件成功、サーバーとテストの型検査成功。無応答のSIGTERM試験では、Workerの停止を含むOTLP終了処理は最大1,007 ms、コンテナの実終了は最大1,038 ms。1秒は送信待ち予算であり、実終了時間には後始末を含む。Railway上での実終了時間は未検証。
 
@@ -36,7 +39,7 @@ Phase 3-Dの既存実行結果は `pnpm test` で17ファイル・82件成功、
 ## 実装と手順の参照先
 
 - [ログ投影](../../apps/server/utils/log-policy.ts)、[SDK初期化・標準出力・終了処理](../../apps/server/utils/logger.ts)、[有限キュー](../../apps/server/utils/bounded-logs.ts)、[Worker](../../apps/server/utils/otlp-worker.ts)、[Nitroフック](../../apps/server/plugins/logger.ts)
-- [Collector運用・認証設定](collector-phase1d.md)、[Collector YAML](collector-phase1d.yaml)、[検証用Collector Compose](collector-phase1d.compose.yaml)
+- [Collector運用・認証設定](collector-phase1d.md)、[Collector YAML](collector-phase1d.yaml)、[検証用Collector Compose](collector-phase1d.compose.yaml)、[Phase 3-E Compose統合の検証](phase3e-compose-results.md)
 - [キューテスト](../../apps/server/tests/bounded-logs.test.ts)、[Exporterテスト](../../apps/server/tests/otlp-worker.test.ts)、[本番ビルド統合テスト](../../tests/production.test.mts)
 - [CP-LTの既存仕様・実装設計](https://outline-wiki.pitamai.com/doc/ke-guan-ce-xing-ji-pan-pinoopentelemetry-shi-yang-shi-zhuang-she-ji-mjkPQpvOrP)
 
