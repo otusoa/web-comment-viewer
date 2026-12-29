@@ -16,10 +16,12 @@ export function createBoundedLogs(report: (reason: string, totals: Record<string
   let closed = false
   let stopped = false
   let timer: NodeJS.Timeout | undefined
+  let activeDeadline: NodeJS.Timeout | undefined
   let backoff = 250
-  let retryAt = 0
+  let nextSendAt = 0
   let drain: Promise<void> | undefined
-  const totals = { sent: 0, full: 0, expired: 0, stopped: 0, failures: 0, workerExits: 0, peakRecords: 0, peakBytes: 0 }
+  let stopping: Promise<void> | undefined
+  const totals = { exporterSucceeded: 0, full: 0, expired: 0, stopped: 0, failures: 0, workerExits: 0, peakRecords: 0, peakBytes: 0 }
   let connection = 'unknown'
 
   function snapshot() {
@@ -46,8 +48,10 @@ export function createBoundedLogs(report: (reason: string, totals: Record<string
   })
 
   function stopQueue() {
+    if (stopped) return
     stopped = true
     clearTimeout(timer)
+    clearTimeout(activeDeadline)
     totals.stopped += queue.length
     discard(queue.length)
     active = 0
@@ -69,26 +73,37 @@ export function createBoundedLogs(report: (reason: string, totals: Record<string
     totals.expired += expired
     discard(expired)
     if (!queue.length) return
-    if (retryAt > now) {
-      schedule(Math.min(retryAt, queue[0].expires - timeoutMillis + 1) - now)
+    if (nextSendAt > now) {
+      schedule(Math.min(nextSendAt, queue[0].expires - timeoutMillis + 1) - now)
       return
     }
     const batch = queue.slice(0, batchSize)
     active = batch.length
+    // Workerから結果が戻らない場合も、送信中の先頭レコードの保持期限で打ち切る。
+    activeDeadline = setTimeout(() => {
+      totals.expired += active
+      discard(active)
+      void stop().catch(() => {})
+      changeConnection('worker_timeout')
+    }, batch[0].expires - now)
+    activeDeadline.unref()
     worker.exporter.export(batch.map(item => item.record), ({ code }) => {
       if (stopped) return
+      clearTimeout(activeDeadline)
+      // 再試行は公式Exporterが担当し、最終結果が返ったバッチは再投入しない。
+      const completed = active
+      discard(completed)
+      active = 0
       if (code === 0) {
-        totals.sent += active
-        discard(active)
+        // SDKの成功には部分成功も含まれ、Collectorの全件受理数は分からない。
+        totals.exporterSucceeded += completed
         backoff = 250
-        retryAt = 0
+        nextSendAt = 0
       } else {
-        totals.failures += active
-        // 公開結果の失敗コードだけでは恒久エラーと通信失敗を区別できない。
-        retryAt = performance.now() + backoff
+        totals.failures += completed
+        nextSendAt = performance.now() + backoff
         backoff = Math.min(2_000, backoff * 2)
       }
-      active = 0
       changeConnection(code === 0 ? 'reachable' : 'export_failed')
       pump()
     })
@@ -102,9 +117,9 @@ export function createBoundedLogs(report: (reason: string, totals: Record<string
     }
   }
 
-  async function stop() {
+  function stop() {
     stopQueue()
-    await worker.stop()
+    return stopping ??= worker.stop()
   }
 
   const processor: LogRecordProcessor = {

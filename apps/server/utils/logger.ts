@@ -106,7 +106,11 @@ async function flushAndStop() {
     logger.warn({ event: 'otlp.shutdown.failed' }, 'ログ転送の終了に失敗しました')
   } finally {
     clearTimeout(timer)
-    await otlp.stop()
+    try {
+      await otlp.stop()
+    } catch {
+      process.stderr.write('{"event":"otlp.shutdown.failed","resource":"worker"}\n')
+    }
     if (otlp.snapshot) {
       process.stderr.write(JSON.stringify({ event: 'otlp.buffer.final', ...otlp.snapshot() }) + '\n')
     }

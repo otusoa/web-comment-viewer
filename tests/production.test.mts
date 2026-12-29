@@ -30,10 +30,11 @@ test.each([
 
 // pnpm test で生成した本番ビルドを一時DBで起動する。
 test.for([
-  { enabled: false, sdkFailure: false },
-  { enabled: true, sdkFailure: false },
-  { enabled: false, sdkFailure: true },
-])('本番の画面配信・入場・登壇・コメント・権限失効（%j）', { timeout: 60000 }, async ({ enabled, sdkFailure }, t) => {
+  { enabled: false, otlpFailure: 'none' },
+  { enabled: true, otlpFailure: 'none' },
+  { enabled: false, otlpFailure: 'sdk' },
+  { enabled: false, otlpFailure: 'worker' },
+])('本番の画面配信・入場・登壇・コメント・権限失効（%j）', { timeout: 60000 }, async ({ enabled, otlpFailure }, t) => {
   const listener = createServer().listen(0, '127.0.0.1')
   await once(listener, 'listening')
   const address = listener.address()
@@ -57,8 +58,11 @@ test.for([
       }
     })
   `)
+  const failWorker = new URL('../tools/otel-poc/worker-failure.mjs', import.meta.url).href
   const start = () => spawn(process.execPath, [
-    '--import', preload, ...(sdkFailure ? ['--import', failSdk] : []), '.output/server/index.mjs',
+    '--import', preload,
+    ...(otlpFailure === 'none' ? [] : ['--import', otlpFailure === 'sdk' ? failSdk : failWorker]),
+    '.output/server/index.mjs',
   ], {
     cwd: new URL('../apps/server/', import.meta.url),
     windowsHide: true,
@@ -70,7 +74,7 @@ test.for([
       DATABASE_URL: 'file:' + join(dir.path, 'test.sqlite'),
       BETTER_AUTH_URL: origin, BETTER_AUTH_SECRET: authSecret,
       VENUE_ENCRYPTION_KEY: encryptionKey,
-      OTEL_LOGS_EXPORTER: sdkFailure ? 'otlp' : 'none',
+      OTEL_LOGS_EXPORTER: otlpFailure === 'none' ? 'none' : 'otlp',
       OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: 'http://127.0.0.1:4318/v1/logs',
       OTEL_EXPORTER_OTLP_LOGS_PROTOCOL: 'http/protobuf',
     },
@@ -96,9 +100,12 @@ test.for([
     }, { timeout: 10000, interval: 100 })
   }
   await ready()
-  if (sdkFailure) {
+  if (otlpFailure === 'sdk') {
     await vi.waitFor(() => assert.match(logs, /"event":"otlp.initialization.failed","reason":"initialization_failed"/))
     assert.doesNotMatch(logs, /SYNTHETIC_SDK_FAILURE_SECRET/)
+  }
+  if (otlpFailure === 'worker') {
+    await vi.waitFor(() => assert.match(logs, /"event":"otlp.buffer.state","state":"worker_stopped"/))
   }
 
   async function prepareLogin(): Promise<string> {
