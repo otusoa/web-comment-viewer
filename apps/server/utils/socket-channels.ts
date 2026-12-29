@@ -250,6 +250,7 @@ export function closeSockets() {
         peer.terminate()
       } catch {
         logger.warn({ event: 'ws.terminate_failed', peerId: peer.id }, '接続の強制切断に失敗しました')
+        continue
       }
       logger.warn({ event: 'ws.force_closed', peerId: peer.id }, '応答しない接続を強制切断しました')
     }

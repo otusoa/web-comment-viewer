@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { logger } from '../apps/server/utils/logger'
 import { claimSlot, presenterStatus, resetPresenter } from '../apps/server/utils/presenter-slot'
 import { attach, closeSockets, detach, getAdminStats, socketCloseGraceMs, trackPendingPresenter, untrackPendingPresenter } from '../apps/server/utils/socket-channels'
 
@@ -28,6 +29,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.runAllTimers()
   resetPresenter()
+  vi.restoreAllMocks()
   vi.useRealTimers()
 })
 
@@ -67,6 +69,24 @@ test('Close応答を返さない接続だけを期限後にterminateし、冪等
   closeSockets()
   vi.runAllTimers()
   expect(stuck.terminate).toHaveBeenCalledTimes(1)
+})
+
+test('強制切断に失敗した接続は失敗ログだけを出し、次の接続を処理する', () => {
+  const failed = peer()
+  const stuck = peer()
+  failed.terminate.mockImplementation(() => { throw new Error('強制切断に失敗') })
+  const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+  attach('participant', failed as unknown as Peer, {})
+  attach('participant', stuck as unknown as Peer, {})
+
+  closeSockets()
+  vi.advanceTimersByTime(socketCloseGraceMs)
+
+  expect(warn.mock.calls.map(([fields]) => fields)).toEqual([
+    { event: 'ws.terminate_failed', peerId: failed.id },
+    { event: 'ws.force_closed', peerId: stuck.id },
+  ])
+  expect(stuck.terminate).toHaveBeenCalledOnce()
 })
 
 test('登壇者が応答しない場合も登壇枠とタイマーを解放して強制切断する', () => {
