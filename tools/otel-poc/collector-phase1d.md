@@ -30,3 +30,10 @@ Collector Contrib 0.167.0をUID/GID `10001:10001` で実行する。送信キュ
 | Railway向け設定変数 | 非rootのローカルCollectorで `validate --config=env:PHASE1D_CONFIG` が終了コード0 |
 
 実Grafanaトークンの交換、新設定を使ったRailway実配信、常設の通知経路は未実施。64 MiBと512 MiBの性能比較、本番相当のディスク枯渇、WALコンパクション、終了コード137の通知問題、網羅的な障害試験、複雑な自動復旧は後続課題として追跡する。
+
+## Phase 3-Cのアプリ送信設定
+
+- `OTEL_LOGS_EXPORTER=otlp` と `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=http://collector:4318/v1/logs` を指定する。アプリは公式OTLP/HTTP Protobuf Exporterを使う。
+- Basic認証は `OTEL_EXPORTER_OTLP_LOGS_HEADERS` または共通の `OTEL_EXPORTER_OTLP_HEADERS` で設定する。形式は `authorization=Basic%20<URLエンコードしたBase64値>`。Base64値は送信用のユーザー名とパスワードをコロンで結んだ値から作る。資格情報はアプリからCollectorへの受信用とし、Grafana送信トークンと分ける。
+- Compose Secretで渡す場合は、同じ形式の認証ヘッダー1行を収めたファイルをアプリだけにマウントし、`CPLT_OTLP_HEADERS_FILE` にそのパスを指定する。標準ヘッダー環境変数との併用、読み取り失敗、形式不正ではOTLPのみ無効になる。ファイルは起動時に読むため、交換後はアプリを通常の手順で再起動する。
+- SDKの公開コールバックには部分成功の拒否件数がない。`exporterSucceeded` はExporterが成功を返したバッチ内のレコード数として扱い、Collectorの全件受理やGrafana到達の確認には使わない。

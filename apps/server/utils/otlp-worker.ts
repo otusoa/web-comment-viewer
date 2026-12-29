@@ -28,10 +28,18 @@ function runExporter() {
   })
 }
 
-export function createOtlpWorker(options: { timeoutMillis?: number, onUnexpectedExit?: () => void } = {}) {
+export function createOtlpWorker(options: {
+  timeoutMillis?: number
+  headersFromFile?: string
+  onUnexpectedExit?: () => void
+} = {}) {
   const load = createRequire(import.meta.url)
   const worker = new Worker(`(${runExporter.toString()})()`, {
     eval: true,
+    env: options.headersFromFile === undefined ? undefined : {
+      ...process.env,
+      OTEL_EXPORTER_OTLP_LOGS_HEADERS: options.headersFromFile,
+    },
     workerData: {
       exporter: load.resolve('@opentelemetry/exporter-logs-otlp-proto'),
       resources: load.resolve('@opentelemetry/resources'),

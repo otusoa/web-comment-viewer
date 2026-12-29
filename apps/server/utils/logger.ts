@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import type { LoggerProvider } from '@opentelemetry/sdk-logs'
 import { projectLog } from './log-policy.ts'
@@ -25,11 +26,35 @@ function reportInitializationFailure(reason: 'invalid_settings' | 'initializatio
   process.stderr.write(JSON.stringify({ event: 'otlp.initialization.failed', reason }) + '\n')
 }
 
+function readOtlpHeadersFile(path: string) {
+  if (process.env.OTEL_EXPORTER_OTLP_HEADERS || process.env.OTEL_EXPORTER_OTLP_LOGS_HEADERS) {
+    throw new Error('OTLPヘッダーの設定元が重複しています')
+  }
+  const headers = readFileSync(path, 'utf8').trim()
+  // Secretには標準OTLPヘッダー変数と同じ形式でBasic認証ヘッダーを1個指定する。
+  const match = /^authorization=([^\r\n,]+)$/i.exec(headers)
+  if (!match || !/^Basic [A-Za-z0-9+/]+={0,2}$/i.test(decodeURIComponent(match[1]))) {
+    throw new Error('OTLP認証ヘッダーの形式が不正です')
+  }
+  return headers
+}
+
 function startLogs() {
   if (process.env.OTEL_LOGS_EXPORTER !== 'otlp') return
   if (!validOtlpSettings()) {
     reportInitializationFailure('invalid_settings')
     return
+  }
+
+  let headersFromFile: string | undefined
+  const headersFile = process.env.CPLT_OTLP_HEADERS_FILE
+  if (headersFile) {
+    try {
+      headersFromFile = readOtlpHeadersFile(headersFile)
+    } catch {
+      reportInitializationFailure('invalid_settings')
+      return
+    }
   }
 
   let bounded: ReturnType<typeof createBoundedLogs> | undefined
@@ -43,7 +68,7 @@ function startLogs() {
     })
     const buffer = bounded = createBoundedLogs((state, totals) => {
       process.stderr.write(JSON.stringify({ event: 'otlp.buffer.state', state, ...totals }) + '\n')
-    })
+    }, headersFromFile)
     provider = new LoggerProvider({ resource, processors: [buffer.processor] })
     const emitter = provider.getLogger(bindings.name)
     return {

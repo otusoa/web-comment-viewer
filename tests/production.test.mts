@@ -34,6 +34,7 @@ test.for([
   { enabled: true, otlpFailure: 'none' },
   { enabled: false, otlpFailure: 'sdk' },
   { enabled: false, otlpFailure: 'worker' },
+  { enabled: false, otlpFailure: 'unavailable' },
 ])('本番の画面配信・入場・登壇・コメント・権限失効（%j）', { timeout: 60000 }, async ({ enabled, otlpFailure }, t) => {
   const listener = createServer().listen(0, '127.0.0.1')
   await once(listener, 'listening')
@@ -59,9 +60,20 @@ test.for([
     })
   `)
   const failWorker = new URL('../tools/otel-poc/worker-failure.mjs', import.meta.url).href
+  let collectorPort = 4318
+  if (otlpFailure === 'unavailable') {
+    const collector = createServer().listen(0, '127.0.0.1')
+    await once(collector, 'listening')
+    const collectorAddress = collector.address()
+    assert.ok(collectorAddress && typeof collectorAddress !== 'string')
+    collectorPort = collectorAddress.port
+    collector.close()
+    await once(collector, 'close')
+  }
   const start = () => spawn(process.execPath, [
     '--import', preload,
-    ...(otlpFailure === 'none' ? [] : ['--import', otlpFailure === 'sdk' ? failSdk : failWorker]),
+    ...(otlpFailure === 'sdk' ? ['--import', failSdk] : []),
+    ...(otlpFailure === 'worker' ? ['--import', failWorker] : []),
     '.output/server/index.mjs',
   ], {
     cwd: new URL('../apps/server/', import.meta.url),
@@ -75,7 +87,7 @@ test.for([
       BETTER_AUTH_URL: origin, BETTER_AUTH_SECRET: authSecret,
       VENUE_ENCRYPTION_KEY: encryptionKey,
       OTEL_LOGS_EXPORTER: otlpFailure === 'none' ? 'none' : 'otlp',
-      OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: 'http://127.0.0.1:4318/v1/logs',
+      OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: `http://127.0.0.1:${collectorPort}/v1/logs`,
       OTEL_EXPORTER_OTLP_LOGS_PROTOCOL: 'http/protobuf',
     },
   })
@@ -106,6 +118,9 @@ test.for([
   }
   if (otlpFailure === 'worker') {
     await vi.waitFor(() => assert.match(logs, /"event":"otlp.buffer.state","state":"worker_stopped"/))
+  }
+  if (otlpFailure === 'unavailable') {
+    await vi.waitFor(() => assert.match(logs, /"event":"otlp.buffer.state","state":"export_failed"/), { timeout: 5000 })
   }
 
   async function prepareLogin(): Promise<string> {

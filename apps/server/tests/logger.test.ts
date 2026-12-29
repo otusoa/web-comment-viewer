@@ -1,3 +1,6 @@
+import { mkdtempDisposableSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({
@@ -39,8 +42,8 @@ vi.mock('node:module', async (importOriginal) => {
 })
 
 vi.mock('../utils/bounded-logs.ts', () => ({
-  createBoundedLogs() {
-    state.startBuffer()
+  createBoundedLogs(_report: unknown, headersFromFile?: string) {
+    state.startBuffer(headersFromFile)
     if (state.failure === 'worker') throw new Error('private-initialization-error')
     return { canEmit: () => true, processor: {}, stop: state.stop, snapshot: () => ({}) }
   },
@@ -56,6 +59,33 @@ beforeEach(() => {
   vi.stubEnv('OTEL_LOGS_EXPORTER', 'otlp')
   vi.stubEnv('OTEL_EXPORTER_OTLP_LOGS_ENDPOINT', 'http://localhost:4318/v1/logs')
   vi.stubEnv('OTEL_EXPORTER_OTLP_LOGS_PROTOCOL', 'http/protobuf')
+  vi.stubEnv('CPLT_OTLP_HEADERS_FILE', undefined)
+  vi.stubEnv('OTEL_EXPORTER_OTLP_LOGS_HEADERS', undefined)
+  vi.stubEnv('OTEL_EXPORTER_OTLP_HEADERS', undefined)
+})
+
+test.each(['valid', 'missing', 'invalid', 'conflict'])('SecretファイルからOTLP認証を設定する（%s）', async mode => {
+  using directory = mkdtempDisposableSync(join(tmpdir(), 'cplt-otlp-'))
+  const path = join(directory.path, 'headers')
+  const header = 'authorization=Basic%20' + encodeURIComponent(Buffer.from('test:dummy-secret').toString('base64'))
+  if (mode !== 'missing') writeFileSync(path, mode === 'invalid' ? 'dummy-secret' : header + '\n')
+  if (mode === 'conflict') vi.stubEnv('OTEL_EXPORTER_OTLP_HEADERS', header)
+  vi.stubEnv('CPLT_OTLP_HEADERS_FILE', path)
+  const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true)
+  const { logger, logProvider, shutdownLogs } = await import('../utils/logger.ts')
+  logger.info({ event: 'nitro.start' })
+  expect(JSON.parse(state.stdout[0])).toMatchObject({ event: 'nitro.start' })
+  if (mode === 'valid') {
+    expect(logProvider).toBeDefined()
+    expect(state.startBuffer).toHaveBeenCalledWith(header)
+    await shutdownLogs()
+  } else {
+    expect(logProvider).toBeUndefined()
+    expect(state.startBuffer).not.toHaveBeenCalled()
+    expect(stderr).toHaveBeenCalledWith('{"event":"otlp.initialization.failed","reason":"invalid_settings"}\n')
+  }
+  expect(JSON.stringify([state.stdout, stderr.mock.calls])).not.toContain('dummy-secret')
+  expect(JSON.stringify([state.stdout, stderr.mock.calls])).not.toContain(header)
 })
 
 afterEach(() => {

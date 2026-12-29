@@ -4,7 +4,7 @@ import { createOtlpWorker } from './otlp-worker.ts'
 const limits = { records: 2048, bytes: 2 * 1024 ** 2, ageMs: 60_000 }
 const timeoutMillis = 1500
 
-export function createBoundedLogs(report: (reason: string, totals: Record<string, number>) => void) {
+export function createBoundedLogs(report: (reason: string, totals: Record<string, number>) => void, headersFromFile?: string) {
   const configuredBatchSize = Number(process.env.CPLT_OTLP_BATCH_SIZE)
   const batchSize = Number.isInteger(configuredBatchSize) && configuredBatchSize >= 32 && configuredBatchSize <= 256
     ? configuredBatchSize
@@ -40,6 +40,7 @@ export function createBoundedLogs(report: (reason: string, totals: Record<string
 
   const worker = createOtlpWorker({
     timeoutMillis,
+    headersFromFile,
     onUnexpectedExit() {
       totals.workerExits++
       stopQueue()
