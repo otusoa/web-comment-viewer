@@ -13,7 +13,7 @@ async function docker(...args: string[]) {
 
 const image = 'cplt:bounded-load'
 const mount = ['--mount', `type=bind,source=${import.meta.dirname},target=/poc,readonly`]
-const outcomes = [
+const reliability = [
   { mode: '200', large: false },
   { mode: 'timeout', large: false },
   { mode: 'retry', large: false },
@@ -22,14 +22,20 @@ const outcomes = [
   { mode: 'retry', large: true },
   { mode: 'worker-exit', large: true },
 ]
+const performanceCases = [
+  ...[1000, 5000, 12000].flatMap(rate => [32, 128, 256].map(batch => ({ rate, batch, mode: 'pace' }))),
+  { rate: 5000, batch: 0, mode: 'stdout' },
+].map(entry => ({ ...entry, large: false }))
+const outcomes: { mode: string, large: boolean, rate?: number, batch?: number }[] =
+  process.env.POC_RUN === 'performance' ? performanceCases : reliability
 
 test('Nitro の有限キューと公式 OTLP Exporter', async t => {
   const network = 'cplt-bounded-' + randomBytes(5).toString('hex')
   await docker('network', 'create', '--internal', network)
   t.after(() => docker('network', 'rm', network))
 
-  for (const [index, { mode, large }] of outcomes.entries()) {
-    await t.test(`${mode} ${large ? '16 KiB' : '256 B'}`, async c => {
+  for (const [index, { mode, large, rate, batch }] of outcomes.entries()) {
+    await t.test(rate ? `${mode} ${rate}/s batch=${batch}` : `${mode} ${large ? '16 KiB' : '256 B'}`, async c => {
       const app = `${network}-app-${index}`
       const receiver = `${network}-receiver-${index}`
       c.after(async () => {
@@ -46,7 +52,8 @@ test('Nitro の有限キューと公式 OTLP Exporter', async t => {
         '-e', 'BETTER_AUTH_URL=http://127.0.0.1:3000',
         '-e', `BETTER_AUTH_SECRET=${randomBytes(32).toString('hex')}`,
         '-e', `VENUE_ENCRYPTION_KEY=${randomBytes(32).toString('hex')}`,
-        '-e', 'CPLT_OTLP_BUFFER=bounded', '-e', 'OTEL_LOGS_EXPORTER=otlp',
+        '-e', 'CPLT_OTLP_BUFFER=bounded', '-e', `OTEL_LOGS_EXPORTER=${mode === 'stdout' ? 'none' : 'otlp'}`,
+        ...(batch ? ['-e', `CPLT_OTLP_BATCH_SIZE=${batch}`] : []),
         '-e', 'OTEL_EXPORTER_OTLP_ENDPOINT=http://receiver:4318', image)
 
       const health = () => docker('exec', '-e', 'NODE_OPTIONS=', app, 'node', '-e',
@@ -60,7 +67,7 @@ test('Nitro の有限キューと公式 OTLP Exporter', async t => {
       await wait(1800)
       let running = true
       const probes: string[] = []
-      const load = docker('exec', '-e', 'NODE_OPTIONS=', app, 'node', '-e', `fetch('http://127.0.0.1:3000/api/otel-poc-load?large=${Number(large)}').then(async r=>{if(!r.ok)throw Error(r.status);console.log(await r.text())})`)
+      const load = docker('exec', '-e', 'NODE_OPTIONS=', app, 'node', '-e', `fetch('http://127.0.0.1:3000/api/otel-poc-load?large=${Number(large)}&rate=${rate ?? 0}').then(async r=>{if(!r.ok)throw Error(r.status);console.log(await r.text())})`)
         .finally(() => { running = false })
       const monitoring = async () => {
         do {
@@ -78,15 +85,17 @@ test('Nitro の有限キューと公式 OTLP Exporter', async t => {
       const exit = Number(output.match(/^exit (\d+) 0/m)?.[1])
       assert(exit - term <= 1500, 'SIGTERM からの実終了が予算を超えた')
       const statsLine = output.match(/\{"event":"otlp.buffer.final"[^\n]+/)?.[0]
-      assert(statsLine)
-      const stats = JSON.parse(statsLine)
-      assert(stats.peakRecords <= stats.maxRecords && stats.peakBytes <= stats.maxBytes)
-      assert.equal(stats.workerExits, mode === 'worker-exit' ? 1 : 0)
+      const stats = statsLine ? JSON.parse(statsLine) : undefined
+      if (mode !== 'stdout') {
+        assert(stats)
+        assert(stats.peakRecords <= stats.maxRecords && stats.peakBytes <= stats.maxBytes)
+        assert.equal(stats.workerExits, mode === 'worker-exit' ? 1 : 0)
+      }
       const rx = await docker('logs', receiver)
       const received = [...rx.matchAll(/^load (\d+)$/gm)].reduce((sum, row) => sum + Number(row[1]), 0)
-      if (mode === '200') assert(received > 0)
+      if (mode === '200' || mode === 'pace') assert(received > 0)
       if (mode === 'worker-exit') assert.equal(received, 0)
-      c.diagnostic(JSON.stringify({ mode, ...JSON.parse(loadResult), probes: probes.length, shutdownMs: exit - term, stats, received }))
+      c.diagnostic(JSON.stringify({ mode, rate, batch, ...JSON.parse(loadResult), probes: probes.length, shutdownMs: exit - term, stats, received }))
     })
   }
 })

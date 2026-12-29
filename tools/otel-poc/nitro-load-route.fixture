@@ -1,19 +1,26 @@
 import { defineHandler, getQuery } from 'h3'
 import { setImmediate as yieldTurn } from 'node:timers/promises'
+import { setTimeout as wait } from 'node:timers/promises'
 import { logger } from '../../utils/logger'
 
 export default defineHandler(async (event) => {
-  const large = getQuery(event).large === '1'
-  const count = large ? 100_000 : 300_000
+  const query = getQuery(event)
+  const large = query.large === '1'
+  const requestedRate = Number(query.rate ?? 0)
+  const rate = Number.isFinite(requestedRate) ? Math.min(20_000, Math.max(0, Math.floor(requestedRate))) : 0
+  const count = rate ? rate * 3 : large ? 100_000 : 300_000
   const payload = 'x'.repeat(large ? 16_384 : 256)
   const cpuStart = process.cpuUsage()
   const initial = process.memoryUsage()
   const peak = { rss: initial.rss, heapUsed: initial.heapUsed, external: initial.external }
   const started = performance.now()
+  const step = rate ? Math.max(1, Math.floor(rate / 100)) : 128
   for (let index = 0; index < count; index++) {
     logger.info({ event: 'comments.cleared', payload }, payload)
-    if (index % 128 === 127) {
-      await yieldTurn()
+    if ((index + 1) % step === 0) {
+      const remaining = rate ? (index + 1) * 1000 / rate - (performance.now() - started) : 0
+      if (remaining > 0) await wait(remaining)
+      else await yieldTurn()
       const memory = process.memoryUsage()
       for (const key of ['rss', 'heapUsed', 'external'] as const) peak[key] = Math.max(peak[key], memory[key])
     }

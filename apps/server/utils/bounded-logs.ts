@@ -5,6 +5,10 @@ const limits = { records: 2048, bytes: 2 * 1024 ** 2, ageMs: 60_000 }
 const timeoutMillis = 1500
 
 export function createBoundedLogs(report: (reason: string, totals: Record<string, number>) => void) {
+  const configuredBatchSize = Number(process.env.CPLT_OTLP_BATCH_SIZE)
+  const batchSize = Number.isInteger(configuredBatchSize) && configuredBatchSize >= 32 && configuredBatchSize <= 256
+    ? configuredBatchSize
+    : 256
   // 投影済みの SDK レコードだけを保持し、固定の大容量バッファを事前確保しない。
   const queue: { record: ReadableLogRecord, bytes: number, expires: number }[] = []
   let bytes = 0
@@ -69,7 +73,7 @@ export function createBoundedLogs(report: (reason: string, totals: Record<string
       schedule(Math.min(retryAt, queue[0].expires - timeoutMillis + 1) - now)
       return
     }
-    const batch = queue.slice(0, 32)
+    const batch = queue.slice(0, batchSize)
     active = batch.length
     worker.exporter.export(batch.map(item => item.record), ({ code }) => {
       if (stopped) return

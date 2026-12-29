@@ -55,6 +55,7 @@ createServer((req, res) => {
     }
     const reply = () => res.writeHead(mode === 'delay' ? 200 : Number(mode ?? 200)).end()
     if (mode === 'delay') setTimeout(reply, 350)
+    else if (mode === 'pace') setTimeout(() => res.writeHead(200).end(), 10)
     else reply()
   })
 }).listen(4318, '0.0.0.0')
