@@ -716,6 +716,8 @@ Keep-Alive で次の投稿時に既存の接続を再利用できますが、待
 
 ローカルDocker Composeでは `otel` プロファイルでCollectorを追加できます。ソースからの起動、Secretの設定、Grafanaでの到達確認、WALの復旧手順は [Observabilityガイド](tools/otel/README.md) を参照してください。
 
+管理者・運営者のログイン／ログアウト、運営者の招待・登録・停止・復帰・削除、再設定URLの発行・取消・利用、アカウント変更、セッション失効と他ユーザーのセッション参照を監査ログへ記録します。成功はINFO、既知の競合・資格情報拒否はDEBUG、認可拒否はWARN、内部障害はERRORです。DEBUGを含める場合は `LOG_LEVEL=debug` を指定します。ログはstdoutと有効時のOTLPで同じ許可属性へ投影し、パスワード・PIN・URL・トークン・Cookie・セッションID・表示内容は含めません。通常の自己セッション一覧とリンクの有効性確認は記録しません。拒否集約と認証ログの保証範囲は [引き継ぎ](tools/otel/docs/observability-handoff.md) を参照してください。
+
 ## 既知の制約
 
 ### 画面収録

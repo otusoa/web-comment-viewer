@@ -7,6 +7,7 @@ const state = vi.hoisted(() => ({
   stdout: [] as string[],
   modules: [] as string[],
   failure: '',
+  stdoutFailure: false,
   emit: vi.fn(),
   stop: vi.fn(async () => {}),
   shutdown: vi.fn(async () => {}),
@@ -22,7 +23,10 @@ vi.mock('node:module', async (importOriginal) => {
     createRequire: () => (name: string) => {
       state.modules.push(name)
       if (name === 'pino') {
-        return { pino: (options: import('pino').LoggerOptions) => pino(options, { write: line => state.stdout.push(line) }) }
+        return { pino: (options: import('pino').LoggerOptions) => pino(options, { write: line => {
+          if (state.stdoutFailure) throw Error('private-output-error')
+          state.stdout.push(line)
+        } }) }
       }
       if (name === state.failure) throw new Error('private-initialization-error')
       if (name === '@opentelemetry/sdk-logs') {
@@ -55,6 +59,7 @@ beforeEach(() => {
   state.stdout.length = 0
   state.modules.length = 0
   state.failure = ''
+  state.stdoutFailure = false
   vi.stubEnv('LOG_LEVEL', 'trace')
   vi.stubEnv('OTEL_LOGS_EXPORTER', 'otlp')
   vi.stubEnv('OTEL_EXPORTER_OTLP_LOGS_ENDPOINT', 'http://localhost:4318/v1/logs')
@@ -89,6 +94,7 @@ test.each(['valid', 'missing', 'invalid', 'conflict'])('Secretファイルから
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
 })
@@ -122,22 +128,65 @@ test('投影済み属性と発生時刻を標準出力とSDKで共用する', as
   const projection = vi.spyOn(Object, 'getOwnPropertyDescriptor')
   const secret = 'private-log-input'
   const input = { event: 'ws.accepted', channel: 'presenter', reconnecting: true, err: new Error(secret), password: secret, msg: secret }
-  const severityNumbers = [1, 5, 9, 13, 17, 21]
   const levels = ['trace', 'debug', 'info', 'warn', 'error', 'fatal'] as const
   for (const [index, levelName] of levels.entries()) {
     logger[levelName](input, secret)
     const { msg, time, level, ...attributes } = JSON.parse(state.stdout[index])
-    expect(level).toBe((index + 1) * 10)
-    expect(attributes).toMatchObject({ event: 'ws.accepted', channel: 'presenter', reconnecting: true })
+    expect(level).toBe(30)
+    expect(attributes).toMatchObject({ event: 'ws.accepted', channel: 'presenter' })
+    expect(attributes).not.toHaveProperty('reconnecting')
     expect(state.emit.mock.calls[index][0]).toEqual({
       body: msg, attributes, timestamp: Date.parse(time),
-      severityNumber: severityNumbers[index], severityText: levelName,
+      severityNumber: 9, severityText: 'info',
     })
   }
   expect(projection.mock.calls.filter(([obj, key]) => obj === input && key === 'event')).toHaveLength(levels.length)
   logger.warn({ event: secret }, secret)
   expect(JSON.parse(state.stdout.at(-1)!)).toMatchObject({ event: 'log.unclassified' })
   expect(JSON.stringify([state.stdout, state.emit.mock.calls])).not.toContain(secret)
+})
+
+test('拒否の初回と集約をstdout・OTLPへ同じ属性・Severityで投影する', async () => {
+  vi.useFakeTimers()
+  const { logger, shutdownLogs } = await import('../utils/logger.ts')
+  const secret = 'private-output-error\nsecret'
+  const input = { event: 'authz.access.denied', actorId: 'admin', actorRole: 'admin', operation: 'venue.update', reason: 'insufficient_permission', transport: 'http', requestId: '11111111-1111-4111-8111-111111111111', password: secret, cookie: secret, token: secret, pin: secret, body: secret, headers: { authorization: secret }, err: new Error(secret), msg: secret }
+  logger.warn(input, secret)
+  logger.warn(input, secret)
+  expect(state.stdout).toHaveLength(1)
+  vi.advanceTimersByTime(60_000)
+  expect(state.stdout).toHaveLength(2)
+  for (const [index, line] of state.stdout.entries()) {
+    const { msg, level, time, ...attributes } = JSON.parse(line)
+    expect(level).toBe(40)
+    expect(state.emit.mock.calls[index][0]).toEqual({ body: msg, attributes, timestamp: Date.parse(time), severityNumber: 13, severityText: 'warn' })
+  }
+  const summary = JSON.parse(state.stdout[1])
+  expect(summary).toMatchObject({ aggregated: true, count: 1, windowSeconds: 60 })
+  expect(summary).not.toHaveProperty('requestId')
+  expect(summary).not.toHaveProperty('actorId')
+  expect(JSON.stringify([state.stdout, state.emit.mock.calls])).not.toContain('private-output-error')
+  await shutdownLogs()
+})
+
+test('出力障害を隔離し、他方の出力先を継続する', async () => {
+  const { logger } = await import('../utils/logger.ts')
+  state.emit.mockImplementationOnce(() => { throw Error('private-output-error') })
+  expect(() => logger.info({ event: 'nitro.start' })).not.toThrow()
+  expect(state.stdout).toHaveLength(1)
+  state.stdoutFailure = true
+  expect(() => logger.info({ event: 'nitro.close' })).not.toThrow()
+  expect(state.emit).toHaveBeenCalledTimes(2)
+})
+
+test('未知イベントの固定フォールバックは呼び出しSeverityを維持する', async () => {
+  const { logger } = await import('../utils/logger.ts')
+  const names = ['trace', 'debug', 'info', 'warn', 'error', 'fatal'] as const
+  for (const [index, name] of names.entries()) {
+    logger[name]({ event: 'unknown-secret' })
+    expect(JSON.parse(state.stdout[index])).toMatchObject({ event: 'log.unclassified', level: (index + 1) * 10 })
+    expect(state.emit.mock.calls[index][0]).toMatchObject({ severityNumber: [1, 5, 9, 13, 17, 21][index], severityText: name })
+  }
 })
 
 test.each([

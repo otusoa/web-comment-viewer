@@ -87,6 +87,7 @@ test.for([
       BETTER_AUTH_URL: origin, BETTER_AUTH_SECRET: authSecret,
       VENUE_ENCRYPTION_KEY: encryptionKey,
       OTEL_LOGS_EXPORTER: otlpFailure === 'none' ? 'none' : 'otlp',
+      LOG_LEVEL: 'debug',
       OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: `http://127.0.0.1:${collectorPort}/v1/logs`,
       OTEL_EXPORTER_OTLP_LOGS_PROTOCOL: 'http/protobuf',
     },
@@ -407,11 +408,13 @@ test.for([
   const link = '/api/operator/link'
   const account = '/api/admin/account'
   const loginPath = '/api/auth/sign-in/username'
+  const operatorSecrets: string[] = []
   const issueToken = async (action: string, id?: string) => {
     const result = await (await request(operators, admin, { action, id })).json() as { path: string }
     const token = result.path.split('#token=')[1]
     assert.match(token, /^[\w-]{43}$/)
     assert.ok(!logs.includes(token))
+    operatorSecrets.push(token)
     return token
   }
   await request(operators, host, { action: 'list' }, 403)
@@ -432,6 +435,16 @@ test.for([
   await request(operators, admin, { action: 'invite' }, 409)
   await request(operators, admin, { action: 'revoke' })
   await request(link, '', { token: invites[0], kind: 'register', check: true }, 410)
+  const failedIssue = new DatabaseSync(join(dir.path, 'test.sqlite'))
+  try {
+    failedIssue.exec("CREATE TRIGGER reject_invitation BEFORE INSERT ON operatorInvitation BEGIN SELECT RAISE(ABORT, 'test audit issue failure'); END")
+    await request(operators, admin, { action: 'invite' }, 500)
+  } finally {
+    failedIssue.exec('DROP TRIGGER IF EXISTS reject_invitation')
+    failedIssue.close()
+  }
+  await request(operators, admin, { action: 'restore', id: '11111111-1111-4111-8111-111111111111' }, 404)
+  await request(loginPath, '', { username: 'example', password: 'wrong-password-secret' }, 401, undefined, '192.0.2.200')
   const operatorLogin = async (value: string, clientIp?: string) => cookieOf(await request(loginPath, '', {
     username: 'example', password: value,
   }, 200, undefined, clientIp), 'better-auth.session_token=')
@@ -517,9 +530,51 @@ test.for([
     survivor.management.close()
     survivor.participant.close()
   }
+  await request(account, a.cookie, { action: 'others' })
+  await request('/api/auth/sign-out', a.cookie, {})
+  const cancelledReset = await issueToken('reset', id)
+  await request(operators, admin, { action: 'cancel', id })
+  await request(link, '', { token: cancelledReset, kind: 'reset', check: false, password, confirm: password }, 410)
+  await request(operators, admin, { action: 'sessions', id })
   await request(stats, admin)
   await request(operators, admin, { action: 'delete', id, username: 'other' }, 400)
   await request(operators, admin, { action: 'delete', id, username: 'Example' })
+  const auditRecords = () => logs.split('\n').flatMap(line => {
+    try { return [JSON.parse(line) as Record<string, unknown>] } catch { return [] }
+  })
+  const completedOperations = ['operator.list', 'invitation.issue', 'invitation.revoke', 'operator.create', 'operator.suspend', 'operator.restore', 'operator.delete', 'password_reset.issue', 'password_reset.revoke', 'password_reset.complete', 'account.name.update', 'account.password.update', 'session.list']
+  await vi.waitFor(() => {
+    for (const operation of completedOperations) assert.ok(auditRecords().some(record => record.event === 'admin.action.completed' && record.operation === operation), operation)
+    assert.ok(auditRecords().some(record => record.event === 'auth.logout.succeeded' && record.actorId === id))
+  })
+  const records = auditRecords()
+  const matches = (event: string, operation: string) => records.filter(record => record.event === event && record.operation === operation)
+  for (const operation of completedOperations.filter(operation => !['invitation.issue', 'password_reset.issue'].includes(operation))) {
+    assert.equal(matches('admin.action.completed', operation).length, 1, operation)
+  }
+  assert.equal(matches('admin.action.completed', 'invitation.issue').length, 11)
+  assert.equal(matches('admin.action.failed', 'invitation.issue').length, 1)
+  for (const operation of ['operator.suspend', 'operator.restore', 'operator.delete', 'password_reset.issue', 'password_reset.revoke', 'session.list']) {
+    assert.ok(matches('admin.action.completed', operation).some(record => record.actorId === 'admin' && record.actorRole === 'admin' && record.targetUserId === id), operation)
+  }
+  for (const operation of ['operator.create', 'password_reset.complete']) {
+    const record = matches('admin.action.completed', operation)[0]
+    assert.equal(record.actorId, undefined)
+    assert.equal(record.actorRole, undefined)
+    assert.equal(record.targetUserId, undefined)
+  }
+  for (const [operation, scope] of [['session.revoke', 'single'], ['session.revoke_all', 'all'], ['session.revoke_others', 'others']]) {
+    assert.equal(matches('session.revoked', operation).length, 1)
+    assert.equal(matches('session.revoked', operation)[0].scope, scope)
+  }
+  assert.ok(records.some(record => record.event === 'auth.login.succeeded' && record.actorId === id && record.actorRole === 'operator'))
+  assert.ok(records.some(record => record.event === 'auth.login.rejected' && record.reason === 'invalid_credential' && record.actorId === undefined))
+  assert.ok(records.some(record => record.event === 'authz.access.denied' && record.actorRole === 'cohost' && record.actorId === undefined))
+  assert.ok(matches('admin.action.rejected', 'operator.restore').some(record => record.reason === 'not_found' && record.targetUserId === undefined))
+  assert.ok(matches('admin.action.rejected', 'operator.delete').some(record => record.reason === 'invalid_state' && record.targetUserId === id))
+  for (const value of [...operatorSecrets, password, changedPassword, 'wrong-password-secret', ...ownSessions.map(row => row.id), a.sessionId, b.sessionId, c.sessionId, '運営担当']) {
+    assert.equal(logs.includes(value), false, '運営者監査ログへの秘密情報混入')
+  }
   const firstHostSocket = connect(host)
   await waitFor(firstHostSocket, 'message')
   const second = connect(otherHost)
@@ -697,8 +752,9 @@ test.for([
   await request(pause, admin, { accessVersion, paused: true }, 409)
   await request(clear, admin, { accessVersion }, 409)
   assert.equal((await venueState()).commentsPaused, false)
-  assert.match(logs, /"event":"comments.cleared","role":"cohost"/)
-  assert.match(logs, /"event":"comments.acceptance_updated","role":"admin","commentsPaused":true,"changed":false/)
+  assert.match(logs, /"event":"comments.cleared"/)
+  assert.doesNotMatch(logs, /"role":/)
+  assert.match(logs, /"event":"comments.acceptance_updated","commentsPaused":true,"changed":false/)
   assert.equal(logs.includes('共同ホストの投稿'), false)
   for (const value of [issued.pin, credentials.pin, host.split('=')[1], encryptionKey, authSecret]) {
     assert.equal(logs.includes(value), false)

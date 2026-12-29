@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import type { LoggerProvider } from '@opentelemetry/sdk-logs'
-import { projectLog } from './log-policy.ts'
+import { logLevel, projectLog, rejectionLevels } from './log-policy.ts'
+import { createRejectionLogs } from './rejection-logs.ts'
 import { createBoundedLogs } from './bounded-logs.ts'
 
 const load = createRequire(import.meta.url)
@@ -114,6 +115,7 @@ async function disposeFailedInitialization(
 let logShutdown: Promise<void> | undefined
 
 export function shutdownLogs() {
+  rejections.stop()
   return logShutdown ??= flushAndStop()
 }
 
@@ -146,23 +148,34 @@ const destination = pino({
   level: process.env.LOG_LEVEL || 'info',
   base: bindings,
   timestamp: false,
-  hooks: {
-    logMethod(args, method, level) {
-      const record = projectLog(args[0])
-      const timestamp = Date.now()
-      method.call(this, { ...record, time: new Date(timestamp).toISOString() })
-      otlp?.send(record, level, timestamp)
-    },
-  },
 })
 
+function emit(record: ReturnType<typeof projectLog>, level: number) {
+  const name = levels[level]?.[1] as keyof typeof logger | undefined
+  if (!name || !destination.isLevelEnabled(name)) return
+  const timestamp = Date.now()
+  try { destination[name]({ ...record, time: new Date(timestamp).toISOString() }) } catch { /* 標準出力の障害を分離する。 */ }
+  try { otlp?.send(record, level, timestamp) } catch { /* OTLPの障害を分離する。 */ }
+}
+
+const rejections = createRejectionLogs(emit)
+
+function log(level: number): typeof destination.info {
+  return (input: unknown) => {
+    try {
+      const record = projectLog(input)
+      const severity = logLevel(String(record.event)) ?? level
+      const name = levels[severity]?.[1]
+      if (!name || !destination.isLevelEnabled(name)) return
+      if (Object.hasOwn(rejectionLevels, String(record.event))) rejections.record(record, severity)
+      else emit(record, severity)
+    } catch { /* 投影と配送の例外を本体へ波及させない。 */ }
+  }
+}
+
 export const logger = {
-  trace: destination.trace.bind(destination),
-  debug: destination.debug.bind(destination),
-  info: destination.info.bind(destination),
-  warn: destination.warn.bind(destination),
-  error: destination.error.bind(destination),
-  fatal: destination.fatal.bind(destination),
+  trace: log(10), debug: log(20), info: log(30),
+  warn: log(40), error: log(50), fatal: log(60),
 }
 
 // 標準出力を先に用意し、任意のOTLP初期化を本体から分離する。

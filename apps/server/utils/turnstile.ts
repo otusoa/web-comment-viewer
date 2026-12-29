@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { HTTPError, type H3Event } from 'h3'
+import { writeOperatorAudit } from './operator-audit'
 
 export function turnstileConfig(env = process.env) {
   const enabled = env.TURNSTILE_ENABLED?.trim() || 'false'
@@ -23,7 +24,11 @@ export async function verifyTurnstile(event: H3Event, action: 'room_entry' | 'ad
   if (!config) return
   const origin = event.req.headers.get('origin')
   const token = event.req.headers.get('x-turnstile-token')
-  const denied = () => new HTTPError({ status: 403, message: 'Turnstile verification failed' })
+  const operation = action === 'operator_register' ? 'operator.create' : action === 'operator_reset' ? 'password_reset.complete' : action === 'admin_login' ? 'login' : undefined
+  const denied = () => {
+    if (operation) writeOperatorAudit(event, 'turnstile.verification.rejected', operation, { reason: 'verification_rejected', transport: 'http' })
+    return new HTTPError({ status: 403, message: 'Turnstile verification failed' })
+  }
   if (!origin || !event.context.trustedOrigins.has(origin) || !token || token.length > 2048) throw denied()
   const hostname = new URL(origin).hostname
   const body = JSON.stringify({ secret: config.secret, response: token, idempotency_key: randomUUID() })
@@ -48,5 +53,6 @@ export async function verifyTurnstile(event: H3Event, action: 'room_entry' | 'ad
     if (result.action !== action || result.hostname !== hostname) throw denied()
     return
   }
+  if (operation) writeOperatorAudit(event, 'turnstile.unavailable', operation, { reason: 'service_unavailable' })
   throw new HTTPError({ status: 503, message: 'Turnstile unavailable' })
 }

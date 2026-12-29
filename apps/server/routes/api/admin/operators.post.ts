@@ -1,10 +1,11 @@
 import { and, desc, eq, or, sql } from 'drizzle-orm'
-import { defineHandler, HTTPError, readValidatedBody } from 'h3'
+import { defineHandler, HTTPError, readValidatedBody, type H3Event } from 'h3'
 import { z } from 'zod'
 import { operatorInvitation as invite, passwordResetToken as reset, user, session } from '../../../db/schema'
 import { active, issueLink, operator, revokeReset } from '../../../db/operator-links'
 import { requireAdmin } from '../../../utils/require-admin'
 import { disconnectSessions } from '../../../utils/socket-channels'
+import { auditOperation, operatorOperations } from '../../../utils/operator-audit'
 
 const command = z.discriminatedUnion('action', [
   z.object({ action: z.literal('list'), page: z.int().min(0).default(0), query: z.string().max(50).default(''),
@@ -17,7 +18,11 @@ const command = z.discriminatedUnion('action', [
 
 export default defineHandler(async event => {
   const input = await readValidatedBody(event, command)
-  await requireAdmin(event)
+  await requireAdmin(event, operatorOperations[input.action])
+  return auditOperation(event, operatorOperations[input.action], targetUser => execute(event, input, targetUser))
+})
+
+async function execute(event: H3Event, input: z.infer<typeof command>, targetUser: (id: string) => void) {
   const { db } = event.context
   if (input.action === 'list') {
     const { id, name, displayUsername: username, banned, createdAt } = user
@@ -40,6 +45,7 @@ export default defineHandler(async event => {
   }
   const { id, action } = input
   const target = operator(db, id)
+  targetUser(id)
   if (action === 'reset') return issueLink(db, 1, id)
   if (action === 'cancel') {
     revokeReset(db, id)
@@ -66,4 +72,4 @@ export default defineHandler(async event => {
   }
   disconnectSessions(id, { type: 'all' })
   return { ok: true }
-})
+}

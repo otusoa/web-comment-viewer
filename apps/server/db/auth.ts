@@ -4,6 +4,7 @@ import { z } from 'zod'
 import type { openDatabase } from './index'
 import { authOptions } from './auth-options'
 import * as schema from './auth-schema'
+import { authAuditAfter, authAuditLogger } from '../utils/auth-audit'
 
 const seconds = z.coerce.number().int().positive().max(2_147_483_647)
 const origin = z.url({ protocol: /^https?$/ }).refine(value => {
@@ -31,6 +32,8 @@ export function createAuth(db: ReturnType<typeof openDatabase>) {
   }
   return betterAuth({
     ...authOptions,
+    logger: authAuditLogger,
+    hooks: { after: authAuditAfter },
     database: drizzleAdapter(db, { provider: 'sqlite', schema }),
     secret: env.data.BETTER_AUTH_SECRET,
     baseURL: env.data.BETTER_AUTH_URL,

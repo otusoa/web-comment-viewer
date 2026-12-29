@@ -46,6 +46,8 @@ Composeの起動成功やアプリの `exporterSucceeded` は途中経路の確�
 
 ## 検証と過去の記録
 
+Phase 4-D第1段階では、共通ロガーへイベント別Allowlistと60秒の拒否集約（通常64分類＋Overflow固定6枠）を実装した。後続の依頼で運営者管理・アカウント／セッション操作と共通認証の記録地点を実装した。成功はINFO、既知の競合・認証拒否はDEBUG、認可拒否はWARN、内部障害はERROR。DEBUGを見る場合はアプリに `LOG_LEVEL=debug` を設定する。集約件数はプロセスメモリのみで管理し、終了・再起動時に失われ得る。WebSocketの原因別記録やrequestId伝播などは未実装。[引き継ぎの追加実装範囲](docs/observability-handoff.md#運営者関連の記録地点の追加実装2026-12-30) を参照。
+
 - [validation/](validation/) に過去のPoCで使用した模擬下流・合成ログ生成器と、CI用Workerフィクスチャーを置く。Grafanaへの到達確認は製品Composeで行う。
 - [Compose検証記録](docs/phase3e-compose-results.md) と [Collector運用・認証の詳細](docs/collector-phase1d.md) に結果と手順を記録する。
 - [引き継ぎ](docs/observability-handoff.md) に残作業を記録する。[Railway適用計画](docs/phase3e-railway-plan.md) と専用Dockerfile・起動スクリプトは過去のPoC資産として保持する。

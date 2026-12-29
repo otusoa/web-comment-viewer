@@ -22,6 +22,34 @@ OpenCodeでこの作業を再開するときは、最初に [AGENTS.md](../../..
 
 ## Phase 4の監査ログ設計
 
+### Phase 4-D 第1段階の実装範囲（2026-12-30）
+
+この段階はイベント別投影と拒否集約の実装まで。以下の設計表は確定契約として維持し、認証・管理操作・WebSocketの記録地点の移行はレビュー後の別段階とする。Outlineは今回更新していない。
+
+- `apps/server/utils/log-policy.ts`：既存の共通投影をイベント別Allowlistへ限定。固定メッセージ、型・列挙値・数値範囲、admin/UUID、共同ホストのactorId除外、対象ユーザーと操作の制約、失効scopeの対応、通常/Overflow集約属性を検証する。未知イベントは入力を含まない既存の `log.unclassified` へ投影する。
+- `apps/server/utils/rejection-logs.ts`：固定6イベント・Severity組だけを受理し、通常64分類とOverflow固定6枠、初回即時、単調時計による60秒窓、初回を除く抑制件数を管理。状態更新中のawaitはなく、期限切れ状態を先に切り離し、タイマー世代で競合を防ぐ。単一タイマーはunrefし、終了時には未出力件数を破棄して解放する。件数は安全整数上限で飽和する。
+- `apps/server/utils/logger.ts`：投影後の同一レコード・時刻をPino stdoutと任意OTLPで共有し、登録済みイベントのSeverityを契約表へ合わせる。拒否ログのみ集約へ渡し、投影・集約・両配送先の例外を本体から分離する。固定stderr診断経路は維持する。
+- 既存機能への影響：イベントに無関係な属性と旧 `role` は出力されない。既存の呼び出し元がactorRoleやactorIdを渡していない箇所は欠損のままで、今回推測・補完しない。`ws.closed` はDEBUG、`cohost.expired` はWARNとなる。接続記録の絞り込みや失効理由の判定など、発生地点の意味の整備は未実装。
+- 再起動・終了・強制停止時の集約欠落は許容する。通常64枠・Overflow6枠を越える入力由来状態は保持しない。保存先到達、requestId伝播、BA Hook、DB並行処理、接続拒否の重複防止は今回の確認対象外。Railway・production操作、commit/pushは行わない。
+
+検証結果：`pnpm test` は本番ビルドを含め19ファイル・141件成功。`pnpm server:typecheck` と `pnpm exec tsc -p tests` も成功。追加・更新テストは `apps/server/tests/log-policy.test.ts`、`rejection-logs.test.ts`、`logger.test.ts` と `tests/production.test.mts`。属性混入・不正型・秘密値と改行・stdout/OTLP SDK入口の投影一致・初回/60秒・64+6上限・通常/Overflowの旧タイマー競合・並行到着/再入・例外隔離・状態破棄を確認した。最初の全体実行では旧roleを期待する本番テスト5件が失敗し、イベント発生箇所を変えず新契約の期待値に更新した後、全体を再実行して成功した。ビルド時のライセンス情報確認警告（esbuild/drizzle-orm）は残る。実Grafana到達やLinux/Dockerでの今回差分の試験は未実施。第2段階には進まずレビュー待ちとする。
+
+### 運営者関連の記録地点の追加実装（2026-12-30）
+
+第1段階後の依頼「オペレーター周りも実装」に基づく追加。第1段階の記録は当時の範囲・結果として残し、以下を現在の実装状況とする。確定イベント表・Severity・投影・集約方式は変更しない。
+
+- `utils/operator-audit.ts` と `routes/api/admin/operators.post.ts`：招待発行/取消、招待・再設定情報を含む一覧、停止/復帰/削除、再設定URL発行/取消を `admin.action.completed/rejected/failed` で一度記録する。招待発行を `operator.create` と誤分類せず、登録成功は匿名のリンク利用地点で記録する。対象IDは既存DBで運営者を確認した後だけ設定し、イベント別投影でも制限する。
+- `routes/api/operator/link.post.ts`：リンク消費による運営者登録・再設定完了と既知拒否/内部失敗を記録する。`check=true` の有効性確認は監査しない。リンクのレート制限は既存判定後に固定操作で記録し、URL・トークン・ハッシュ・登録名をログへ渡さない。
+- `routes/api/admin/account.post.ts` と `sessions.post.ts`：表示名/パスワード変更、単一/全体/他端末の明示的セッション失効とscopeを記録する。他ユーザーのセッション参照は `admin.action.completed(operation=session.list)`、通常の自己一覧は記録しない。パスワード変更・停止・削除などに付随するセッション削除を別の明示的失効操作として二重記録しない。
+- `utils/require-admin.ts`：上記4経路に限り、既存のOrigin/認可拒否地点から安全な固定reasonで記録する。ミドルウェアによる早期拒否では監査のためにbodyを読まず、操作が未確定ならoperationを省略する。既存の認可・HTTP応答・処理順は維持する。対象が未認証ならactorを推測せず、共同ホストにBetter Auth user.idを付けない。
+- `db/auth.ts` と `utils/auth-audit.ts`：導入済みBetter Auth 1.7.32の内部Loggerを、確定済み4種の資格情報拒否文言と2種のセッションDB障害だけの固定reasonへ変換する。未照合文言・追加引数・例外は破棄し、生ログは転送しない。username after Hookではreturnedが成功形式で、newSessionとユーザーが対応しロールが確認できる場合にログイン成功を記録する。この経路は管理者と運営者で共通。
+- `routes/api/auth/[...path].ts`：ログアウト前に既存の認証コンテキストから実行者を取得し、処理後のDB照会で対象セッションが存在しない場合だけ成功を記録する。HTTP200だけでは成功にしない。照会失敗・セッション残存・事前確認失敗では成功ログを省略する。別リクエストで並行削除された原因は区別しない。usernameログインの429と既存Origin拒否はそれぞれの結果確定地点で記録する。
+- `utils/turnstile.ts`：usernameログイン・運営者登録・再設定の検証拒否/サービス障害を専用eventへ記録する。他のTurnstile操作の記録移行は今回の範囲外。受付票拒否は資格情報拒否に置き換えない。
+
+追加テストは `auth-audit.test.ts`（実Better Auth・SQLite、成功/拒否、ログアウト削除失敗/照会失敗/並行削除、Logger例外）と `operator-audit.test.ts`（結果・scope・対象確定・例外隔離・早期拒否時のbody非読取）。本番統合テストでも各操作の一度記録、DB障害を成功としないこと、自己一覧/リンク確認の非記録、秘密情報非出力を確認した。`pnpm test` は本番ビルドを含め21ファイル・162件成功（OTLP無効、SDK初期化失敗、Worker停止、配送先不通の既存経路も含む）。`pnpm server:typecheck` と `pnpm exec tsc -p tests` も成功。ライセンス情報確認警告（esbuild/drizzle-orm）は既存どおり残る。
+
+残る範囲：requestId生成/伝播、WebSocket拒否・権限失効の原因伝達と二重記録の整理、その他の専用管理イベントへのactor付与。BA内部Loggerに文言がない拒否（例：credential account欠落）や不明な基盤障害は、一律401/500補完を行わず網羅性を保証しない。後続Hookで応答が変わる構成やBA更新時は再確認する。実Grafana到達・Linux/Dockerでの今回差分は未検証。Outline・Railway・productionは更新せず、commit/pushもしない。
+
 ### 決定事項
 
 - `requestId` を採用する。信頼できる既存のリクエストID機構があれば再利用する。現行ツリーには該当する生成・伝播処理が見つからなかったため、実装案は Nitro の `request` フックでサーバー側が UUID を一度生成し、H3 の `event.context.requestId` から取得する方式とする。クライアント提供のヘッダーや本文の値は採用しない。
@@ -133,6 +161,66 @@ connection.rejected、rate_limit.check、origin.checkは採用しない。拒否
 汎用の管理結果イベント、authz拒否、origin.rejected、rate_limit.blockedでは上表の該当操作だけをイベント単位で許可する。ws.connection.rejectedはconnection.joinのみ。専用イベントで一意なvenue.updated、cohost.changed・login・logout、comments.cleared・acceptance_updated、ws.accepted・closed・force_closed・terminate_failed・notice_failed、ws.authorization.revoked、cohost.expiredではoperationを省略し、イベント・理由から識別する。起動終了・内部障害・OTLP診断も原則省略する。operation省略時の集約キーは固定の未設定として扱う。未知値・URL・HTTPメソッド・関数名・自由入力からの生成は禁止。
 
 残課題は各operationのイベント別許可表の実装時照合、固定Overflow組数の登録表への反映、時間境界・例外分離・通常再接続識別・requestId伝播・Better Auth結果取得の実行検証、保存先の閲覧監査取得可否。Overflow方式・初回単位・operationの採否は決定済み。
+
+### Phase 4イベント別Allowlist最終表
+
+この節をPhase 4実装前の属性契約とする。現行log-policyの横断許可は実装時にイベント別へ限定する。表の属性以外は禁止。全行の記録主体はCP-LTとし、BAと記す行だけBetter Auth内部Loggerを検出源とする。BAの生ログは転送しない。SeverityはD=DEBUG、I=INFO、W=WARN、E=ERROR。
+
+型記号はA=actorIdとactorRole（認証済みBetter Auth user.idはadminまたはUUID、roleはadmin/operator）。共同ホストを扱う行ではactorIdなしでactorRole=cohostを許可。T=targetUserId（照合済み他ユーザーのUUID、自己操作は省略）。R=requestId（サーバー生成UUID、HTTPとの直接の対応を確認できた初回イベントのみ）。b=boolean、n=非負安全整数。A・T・Rは表に明記した行だけ任意付与し、存在を推測しない。起動時の管理者同期にはAを付けない。channelはpublic/participant/presenter/admin/operator/cohostのうち記録対象経路に限定。reason・operationは各行の列挙のみ。
+
+| event | Severity・条件・責任 | 許可属性（A/T/Rの付与可否を含む） | 拒否集約 / Overflow |
+| --- | --- | --- | --- |
+| nitro.start / nitro.close | I・起動/終了 | なし | 否 |
+| admin.sync.failed / admin.username.conflict | E・起動時同期失敗/衝突 | なし | 否 |
+| admin.created / admin.password.updated / admin.profile.updated | I・起動時同期の確定結果 | なし | 否 |
+| venue.created / venue.restored | I・初期化/復元 | isOpen:b、pinEnabled:b | 否 |
+| venue.updated | I・設定変更確定 | A、R、isOpen:b、pinEnabled:b、regenerate:b、revoke:b、commentsPaused:b | 否 |
+| venue.cleanup.failed | E・削除処理障害 | なし | 否 |
+| cohost.changed | I・認証設定変更確定 | A、R、hours:n | 否 |
+| cohost.login / cohost.logout | I・共同ホスト認証/終了確定 | actorRole=cohost、R | 否 |
+| cohost.expired | W・確認済み期限到達 | channel=cohost、reason=cohost_expired、transport=websocket | 否 |
+| comments.acceptance_updated | I・受付変更要求確定 | A、R、commentsPaused:b、changed:b | 否 |
+| comments.cleared | I・消去確定 | A、R | 否 |
+| player.kicked | I・管理者による退室確定 | A、R、reconnecting:b | 否 |
+| ws.accepted | I・権限付き新規接続確定、通常再接続除外 | channel=admin/operator/cohost/presenter、握手に直接対応する場合のみR | 否 |
+| ws.closed | D・権限付き接続の正常切断のみ | channel=admin/operator/cohost/presenter | 否 |
+| ws.notice_failed | W・退出通知失敗 | channel=participant/presenter | 否 |
+| ws.terminate_failed / ws.force_closed | W・既存の強制終了失敗/実行 | なし | 否 |
+| ws.connection.rejected | W・upgrade/open/join/claimSlot拒否 | channel、operation=connection.join、reason=unauthenticated/unauthorized/invalid_credential/slot_unavailable/join_timeout/invalid_message、transport=websocket、握手時のみR | 対象 |
+| ws.authorization.revoked | W・登録済み接続の権限喪失 | channel、reason=session_revoked/venue_permission_revoked/authorization_changed、transport=websocket | 否 |
+| auth.login.succeeded | I・username afterで成功returnedとnewSession.user確認 | A（admin/operatorのみ）、operation=login。H3との対応を確認できないHookではRなし | 否 |
+| auth.logout.succeeded | I・事前認証済み対象のDB不在確認 | A（admin/operatorのみ）、R、operation=logout | 否 |
+| auth.login.rejected | D・BA既知固定文、または排他的に識別できる補完拒否 | operation=login、reason=invalid_credential。BA由来はA/T/R/transportなし。CP-LT補完のみ直接HTTPのR・transport=httpを許可 | 対象 |
+| auth.backend.failed | E・BA既知のセッション読取/削除障害、確認済み基盤障害 | reason=session_read_failed/session_delete_failed/authentication_failed。BA由来A/T/Rなし。未照合メッセージは破棄 | 否 |
+| authz.access.denied | W・重要操作の権限拒否 | A、R、operation=下記権限制御表、reason=insufficient_permission、transport=http | 対象 |
+| session.revoked | I・明示的失効確定 | A（admin/operator）、T、R、operation=session.revoke/session.revoke_all/session.revoke_others、scope=single/all/others（operationと対応必須） | 否 |
+| session.revoke.failed | E・明示的失効の内部失敗、既存記録のない場合 | A（admin/operator）、T、R、operation=上記3値、reason=operation_failed | 否 |
+| admin.action.completed | I・専用eventのない管理操作/機密閲覧の結果確定 | A、T、R、operation=下記管理結果表 | 否 |
+| admin.action.rejected | D・管理操作の既知競合等、認可拒否は別event | A、T、R、operation=下記管理結果表、reason=conflict/invalid_state/not_found/invalid_credential | 否・重要管理操作の確定結果 |
+| admin.action.failed | E・管理操作内部障害、専用障害eventがない場合 | A、T、R、operation=下記管理結果表、reason=operation_failed | 否 |
+| rate_limit.blocked | W・実際の制限適用 | operation=login/cohost.login/venue.enter/operator.create/password_reset.complete/comments.post、transport=http、R | 対象 |
+| origin.rejected | W・既存Origin検証で拒否 | operation=固定一覧の該当元操作（識別不可なら省略）、reason=missing/untrusted、transport=http/websocket、R | 対象 |
+| turnstile.verification.rejected | D・検証不成立 | operation=login/cohost.login/venue.enter/operator.create/password_reset.complete（capture-testでは省略）、reason=verification_rejected、transport=http、R | 対象 |
+| turnstile.unavailable | E・外部検証の最終失敗 | operation=同上、reason=service_unavailable、R | 否 |
+| otlp.shutdown.failed / otlp.shutdown.timeout | W・終了障害/期限超過 | なし | 否 |
+| otlp.shutdown.complete | D・終了処理完了 | durationMs=有限非負number | 否 |
+| log.unclassified | 呼出Severity・未知eventの既存フォールバック | 固定event・固定msgのみ | 否 |
+
+管理結果表のoperationはoperator.create/suspend/restore/delete、invitation.issue/revoke、password_reset.issue/revoke/complete、venue.pin.view、cohost.pin.view、session.list、operator.list、account.password.update/name.update。Tは他ユーザー対象のoperator.suspend/restore/delete、password_reset.issue/revoke、session.listだけで許可し、検証済み対象がなければ省略。招待利用や再設定リンク消費では認証済み実行者がいなければAなし。通常の自己セッション一覧や設定照会は記録しない。operator.listは招待・再設定情報を返す場合に限定。表示内容自体は除外する。
+
+権限制御表のoperationは上記管理結果表にsession.revoke/revoke_all/revoke_others、venue.update/pin.regenerate、cohost.update、comments.clear/acceptance.updateを加えた固定集合。専用成功eventのある操作でも重要な拒否はこの表で識別する。origin.rejectedは既存Origin検証のある経路だけに対応させ、URL等から値を生成しない。専用eventにoperationを重ねない既決定を維持する。旧role属性はAのactorRoleへ統一し二重出力しない。cohost.changedのhoursは現行仕様の許容値を実装時に一致させ、投影は非負安全整数以外を拒否する。
+
+通常集約ログは各対象行のevent・Severityとキー属性event/operation/reason/transportだけを引き継ぎ、aggregated=true、count=初回を除く正の安全整数、windowSeconds=60を許可する。channel・A・T・Rは集約しない。Overflow集約はさらにoverflow=trueを許可し、operation/reason/transportも除外する。overflow=falseやaggregated=false、他イベントへの集約属性は許可しない。
+
+固定Overflow登録はauth.login.rejected(D)、authz.access.denied(W)、rate_limit.blocked(W)、origin.rejected(W)、ws.connection.rejected(W)、turnstile.verification.rejected(D)の6組。通常64バケットに加えて固定6枠とし、未知event・別Severityを登録しない。固定reasonへの変換はBAのUsername or password not found / User not found / Password not found / Invalid passwordをinvalid_credentialへ、Failed to read session from databaseをsession_read_failed、Failed to delete session from databaseをsession_delete_failedへ限定する。その他の内部文言は検証済み対応を追加するまで破棄する。
+
+logger.tsの固定stderr診断（otlp.initialization.failed、otlp.initialization.cleanup_failed、otlp.buffer.state、otlp.buffer.final、worker停止時のotlp.shutdown.failed）は既存の別経路として維持する。属性は既存の固定reason/resource/stateと有限キューの数値集計だけ。ユーザー由来属性やA/T/R、operation、集約属性を追加しない。これらはstdout/OTLP共通投影の対象外であり、転送成功の証明にも使わない。
+
+採用は上表の既存eventと確定した補完event。新規の汎用readイベント、カテゴリ属性、セッション発行の二重event、正常ポーリング・一般参加者接続・通常再接続・メッセージevent、内部ログの生転送は不採用。機密閲覧はadmin.action.completedで記録し、Grafana等の監査ログ閲覧は保存先の機能に委ねる。
+
+実装順序は(1)イベント別投影と型・Severity契約、(2)64+6枠の集約、(3)管理/機密閲覧/認可、(4)BA入口・after Hook・DB不在確認、(5)WS原因伝達とrequestId。テスト計画は各行の許可/禁止属性・型違い・他event属性混入、admin/UUID/cohostと未認証の識別、stdout/OTLP一致、秘密値と改行・例外非出力、初回と60秒境界/Overflow分離/再起動欠落、Logger失敗の隔離、DB失敗・並行削除、WS同一拒否の一度記録を対象とする。今回はテストを実行しない。
+
+未解決は実装検証（Hook順序、requestId伝播、再接続識別、並行境界と障害隔離）、実データの旧ID形式、保存先の閲覧監査機能。内部ログにない拒否・障害の網羅性、配送欠落、ログアウト削除の並行原因特定は既決定の保証範囲に従う。今回の最終表は実装済みを意味しない。
 
 ## Phase 2・Phase 3の到達点
 
