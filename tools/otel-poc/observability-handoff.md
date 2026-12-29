@@ -6,8 +6,9 @@ OpenCodeでこの作業を再開するときは、最初に [AGENTS.md](../../AG
 
 - 2026-12-29、Phase 3-Eの優先度1（ローカルDocker Compose統合）を実装・検証し、コミット `dc9f9d3` としてpush済み。内容は [Phase 3-Eの検証記録](phase3e-compose-results.md) を参照。
 - 製品 `compose.yaml` に任意の `otel` プロファイルとしてCollector（Phase 1-D設定の再利用）とWAL初期化コンテナを追加した。既定のCollectorなし導入は変わらない。Collectorなし・あり・誤認証・停止復帰をローカルDockerで実測検証済み。
-- 2026-12-30、Railway `mac-stage` 統合の事前調査と適用計画を作成した。**適用には依頼者の承認が必要**。詳細は [Phase 3-E Railway統合計画](phase3e-railway-plan.md) を参照。mac-stageは読み取り照会のみで変更していない。未解決事項（WAL権限初期化の具体的手順、`POC_COLLECTOR_CONFIG` の中身、Grafanaトークンのスコープ）は同文書にまとめてある。
-- Phase 3-Eの残作業はRailway `mac-stage` への適用（承認後）と実Grafana Cloudへの実ログ到達確認（実トークンが必要）。
+- Railway `mac-stage` 向けの [Phase 3-E適用計画](phase3e-railway-plan.md) を、GitHub `issue/poc-65` の `f78139f` とOutlineのPhase 1-B・1-D記録に照合して更新した。公式 Contrib 0.167.0には `/bin/sh` がないため、同じCollectorサービスに初期化ラッパーを持たせる。新規VolumeのWAL子ディレクトリだけを10001:10001・0700にしてから権限を落とす。
+- [Dockerfile](collector-railway.Dockerfile) と [起動スクリプト](collector-railway-entrypoint.sh) を追加し、固定したContrib 0.167.0とAlpineからローカルで `linux/amd64` ビルドを確認した。下流503で滞留させた合成ログは、SIGTERM・SIGINTそれぞれで終了コード0とgraceful shutdownを確認後、同じVolumeに再接続したCollectorから再送された。`POC_COLLECTOR_CONFIG` は復旧用に保持する。Grafana既存Sealedのトークンスコープと対象Stackは要確認。
+- 配布準備はローカルビルドまで。配布先・公開範囲を決め、公開後のdigestでPullを確認する。依頼者の承認後にmac-stageの現状再照会と段階適用を行う。Collectorの終了猶予は30秒案。mac-stageでの権限・停止猶予・WAL再送、アプリ実ログのGrafana到達、HTTP・WebSocket・標準出力の継続は未検証。
 - 次のロードマップ項目は **Phase 4のSecurity-aware Logging設計**。認証、認可、セッション、運用操作、レート制限、Origin検証、WebSocket、インフラの各イベントについて、イベント名・Severity・許可属性・記録条件・機密情報の扱いを定義する。新しい実装フェーズは依頼範囲を確認して着手する。
 - Collectorから独立したPino標準出力、Allowlist投影、任意のOTLP、キュー上限、Nitro標準ライフサイクルを維持する。Phase 4では既存イベントと呼び出し箇所を先に棚卸しする。
 - Railway `mac-stage` は引き継ぎ時の読み取り照会で `web-comment-viewer` と `otel-wal-collector-poc` が `SUCCESS`、保留変更なし。Phase 1-C試験Volume `otel-phase1c-restart-data` は未接続のまま保持されている。Collector設定や本番環境を変更する場合は、個別の依頼と承認を確認する。
@@ -23,7 +24,7 @@ OpenCodeでこの作業を再開するときは、最初に [AGENTS.md](../../AG
 | Phase 3-B：Workerと有限キュー | `3bc174d` | 送信中を含め2,048件・概算2 MiB・保持60秒。同時1バッチ・既定最大256件。満杯時はOTLPの新着を破棄。公式Exporterが一時エラーを再試行し、アプリは最終失敗したバッチを再投入しない。Worker異常終了後はそのプロセスのOTLPを停止。 |
 | Phase 3-C：OTLP通信と認証 | `894f6a5` | 公式HTTP/Protobuf、Basic認証、環境変数とSecretファイル。ローカルComposeで認証なし・誤認証は401、正常は200。256件の非圧縮バッチは1 MiB未満。Grafana Exploreで合成ログの到達を利用者が確認。 |
 | Phase 3-D：障害・終了処理 | `e0120e9` | Nitroのshutdown・closeで同じ冪等な終了処理を共有。OTLP待機予算は1秒。期限に達すると送信中・待機中のレコードを解放しWorkerを終了。障害・高負荷のLinux Docker試験9ケースとSIGTERM試験7ケースが成功。 |
-| Phase 3-E：Compose・Railway統合 | `dc9f9d3`＋計画書 | 優先度1のローカルCompose統合を実施・検証済み（`otel` プロファイル、なし・あり・誤認証・停止復帰を実測確認）。2026-12-30にRailway mac-stage統合の適用計画を作成（未適用・要承認）。実Grafana到達は未着手。 |
+| Phase 3-E：Compose・Railway統合 | `dc9f9d3`＋計画書 | ローカルComposeのCollectorなし・あり・誤認証・停止復帰を検証済み。Railway向けはWAL初期化方式とPhase 1-D設定の再利用をローカルで確認。mac-stage適用は要承認。Phase 1-D構成での実Grafana到達は未検証。 |
 
 Phase 3-Dの既存実行結果は `pnpm test` で17ファイル・82件成功、サーバーとテストの型検査成功。無応答のSIGTERM試験では、Workerの停止を含むOTLP終了処理は最大1,007 ms、コンテナの実終了は最大1,038 ms。1秒は送信待ち予算であり、実終了時間には後始末を含む。Railway上での実終了時間は未検証。
 
