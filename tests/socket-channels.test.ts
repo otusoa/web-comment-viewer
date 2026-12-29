@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { claimSlot, presenterStatus, resetPresenter } from '../apps/server/utils/presenter-slot'
-import { attach, closeSockets, detach, getAdminStats, socketCloseGraceMs } from '../apps/server/utils/socket-channels'
+import { attach, closeSockets, detach, getAdminStats, socketCloseGraceMs, trackPendingPresenter, untrackPendingPresenter } from '../apps/server/utils/socket-channels'
 
 type Peer = Parameters<typeof attach>[1]
 type AdminVenue = Parameters<typeof getAdminStats>[0]['venue']
@@ -78,4 +78,29 @@ test('登壇者が応答しない場合も登壇枠とタイマーを解放し�
   expect(stats().presenter).toBe(0)
   vi.advanceTimersByTime(socketCloseGraceMs)
   expect(p.terminate).toHaveBeenCalledTimes(1)
+})
+
+test('player.join前の未登録Peerも1001送信と期限後の強制切断に含め、close後は対象外にする', () => {
+  const stuck = peer()
+  trackPendingPresenter(stuck as unknown as Peer)
+  // 通常のcloseフックで解除されたPeerは強制切断しない
+  const closed = peer()
+  trackPendingPresenter(closed as unknown as Peer)
+  closed.state.readyState = 3
+  untrackPendingPresenter(closed as unknown as Peer)
+
+  closeSockets()
+  expect(stuck.close).toHaveBeenCalledWith(1001)
+  expect(closed.close).not.toHaveBeenCalled()
+  expect(stats().presenter).toBe(0)
+
+  // shutdown開始後（強制切断タイマー発火前）にopenした接続も即座に1001送信し、同じ期限の対象に加える
+  const late = peer()
+  trackPendingPresenter(late as unknown as Peer)
+  expect(late.close).toHaveBeenCalledWith(1001)
+
+  vi.advanceTimersByTime(socketCloseGraceMs)
+  expect(stuck.terminate).toHaveBeenCalledTimes(1)
+  expect(closed.terminate).not.toHaveBeenCalled()
+  expect(late.terminate).toHaveBeenCalledTimes(1)
 })

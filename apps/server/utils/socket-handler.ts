@@ -2,7 +2,7 @@ import { defineWebSocketHandler } from 'h3'
 import type { Hooks } from 'crossws'
 import { getCoHost } from './require-admin'
 import { getVenueSession } from './venue-cookie'
-import { attach, detach, disconnectReplacedPresenter, sendToPeer, venueStateMessage, type Channel } from './socket-channels'
+import { attach, detach, disconnectReplacedPresenter, sendToPeer, trackPendingPresenter, untrackPendingPresenter, venueStateMessage, type Channel } from './socket-channels'
 import { claimSlot } from './presenter-slot'
 import { z } from 'zod'
 
@@ -67,6 +67,7 @@ export function socketHandler(route: Exclude<Channel, 'cohost'>) {
         if (!expiresAt && !hostId) return new Response(null, { status: 401 })
       },
       open(peer) {
+        if (route === 'presenter') trackPendingPresenter(peer)
         if (sessionId && !venue.sessions.sourceExpiry(channel, sessionId, userId)) {
           peer.close(4003)
           return
@@ -120,16 +121,19 @@ export function socketHandler(route: Exclude<Channel, 'cohost'>) {
         if (!claim) return
         const { token, previousPeer } = claim
         joined = true
+        untrackPendingPresenter(peer)
         if (previousPeer && previousPeer !== peer) disconnectReplacedPresenter(previousPeer)
         attach(channel, peer, entryConnection())
         sendToPeer(channel, peer, { type: 'player.accepted', token, commentsPaused: venue.settings().commentsPaused })
       },
       close(peer, { code }) {
         clearTimeout(joinTimer)
+        untrackPendingPresenter(peer)
         detach(channel, peer, code === 1000)
       },
       error(peer) {
         clearTimeout(joinTimer)
+        untrackPendingPresenter(peer)
         detach(channel, peer)
       },
     }
