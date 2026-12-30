@@ -1,5 +1,31 @@
 # Changelog
 
+## [1.12.0](https://github.com/otusoa/web-comment-viewer/compare/v1.11.0...v1.12.0) (2026-12-30)
+
+
+### Features
+
+* **audit-loggings:** HTTPのrequestId伝播を実装 ([dcd8b2c](https://github.com/otusoa/web-comment-viewer/commit/dcd8b2ca699ef8450fe8da809fcf6315fd3eaf78))
+* **compose:** Collectorを任意導入できるotelプロファイルを追加 ([dc9f9d3](https://github.com/otusoa/web-comment-viewer/commit/dc9f9d34a9d341d4bf9f3bc3e55de674ba56bb8a))
+* **logging:** OTLP有限キューのバッチサイズを256件に変更し負荷・WAL検証を追加 ([badeeb3](https://github.com/otusoa/web-comment-viewer/commit/badeeb3b6b3d827601bad6d65cb3601d22be572e))
+* **logging:** OTLP有限キューの送信・破棄とWorker停止処理を統合 ([3bc174d](https://github.com/otusoa/web-comment-viewer/commit/3bc174dd8e404f2d7762e3abfb05a91aea888e73))
+* **logging:** OTLP送信にCollectorのBasic認証とSecretファイル対応を追加 ([894f6a5](https://github.com/otusoa/web-comment-viewer/commit/894f6a539ee7ad62db5b5e7e58d55195831a6218))
+* **logging:** PinoとOTLPでログ投影を共用しSDK初期化失敗を分離 ([cdb8cca](https://github.com/otusoa/web-comment-viewer/commit/cdb8cca1c9e053b47036ab663ea3fc703735cecc))
+* **loggings:** HTTP監査に拒否・機密閲覧・実行者の記録を補完 ([5e350ab](https://github.com/otusoa/web-comment-viewer/commit/5e350ab0af0c0c347611483b7f3e52136ccbe702))
+* **logging:** イベント別投影・拒否集約と認証・運営者操作の監査ログを追加 ([03a72c9](https://github.com/otusoa/web-comment-viewer/commit/03a72c960b831feb43d9ec102a054da0acaba808))
+* **logging:** 機密情報の出力を制限し公式OTLP Exporterに有限キューを追加 ([5c1a6e0](https://github.com/otusoa/web-comment-viewer/commit/5c1a6e0dd5bbf11a713be99cb92167d99f3fd2de))
+* **observability:** ローカルComposeでのCollector運用とGrafana接続を整備 ([8ebb888](https://github.com/otusoa/web-comment-viewer/commit/8ebb888823b9769ad321820b853b913f650868a9))
+* **observability:** 可観測性基盤（Pino・OTLP・Collector・HTTP監査ログ）を実装 ([d276294](https://github.com/otusoa/web-comment-viewer/commit/d276294e31b8bb946e447a1aa35c32188f544a35))
+* **otel:** Railway向けCollectorに永続キューと認証設定を追加 ([ac1b644](https://github.com/otusoa/web-comment-viewer/commit/ac1b644e693410d15e4b17f55322d19a171beae9))
+* **otel:** Railway向けCollectorに永続キューと認証設定を追加 ([0552a4c](https://github.com/otusoa/web-comment-viewer/commit/0552a4cf4b433602e8951aa27aaebc098e424870))
+
+
+### Bug Fixes
+
+* **logging:** OpenTelemetry Logs SDKを直接利用し終了時のOTLP送信を期限内に停止 ([7eff2e4](https://github.com/otusoa/web-comment-viewer/commit/7eff2e41fa2d6a482708608c7b4199033b9e1de8))
+* **logging:** OTLPの終了期限を一本化しWorkerの停止処理を検証 ([e0120e9](https://github.com/otusoa/web-comment-viewer/commit/e0120e9055ae89a99294bf0857bfe5d1bcd224fd))
+* **observability:** レビュー指摘の監査・終了処理・CIテスト環境を修正 ([5097b9a](https://github.com/otusoa/web-comment-viewer/commit/5097b9a2779b7d078f13872d8eede34ee1fff145))
+
 ## [1.11.0](https://github.com/otusoa/web-comment-viewer/compare/v1.10.1...v1.11.0) (2026-12-29)
 
 
