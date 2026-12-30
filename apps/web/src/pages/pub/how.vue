@@ -43,10 +43,12 @@ useHead({
             <ol>
               <li>トップページで「コメント場」を選びます。</li>
               <li>PINを求められたら、主催者から案内された6桁の数字を入力します。</li>
-              <li>コメントを25文字以内で入力し、「送信」を押します。</li>
+              <li>コメントを25文字以内で入力し、「送信」またはEnterキーを押します。</li>
             </ol>
           </XpGroupBox>
           <p class="hint">送信したコメントは登壇者の画面に流れます。また、DBには保存されません</p>
+          <p class="hint"><a href="https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/5yc5yqg6icf5zcr44gr-aTDvVmSOam"
+              target="_blank" rel="noopener noreferrer">Wikiの参加者向けガイド（別タブで開く）</a></p>
         </template>
 
         <template #presenter>
@@ -65,6 +67,18 @@ useHead({
             <template v-else>Windowsでは<code>Alt + Tab</code></template>
             を使い、ウィンドウを選択してください。
           </p>
+          <p class="hint"><a href="https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/55m75aoh6icf5zcr44gr-j9Oxigy35F"
+              target="_blank" rel="noopener noreferrer">Wikiの登壇者向けガイド（別タブで開く）</a></p>
+          <XpGroupBox legend="Macで登壇する場合（PWA）">
+            <p>Macで画面共有する場合は、LTだんまくんをアプリ（PWA）として起動することを推奨します。発表資料を全画面に切り替えたときに、共有映像が止まる問題を回避できる場合があります。</p>
+            <ol>
+              <li>HTTPSの発表場を開き、Safariでは「ファイル」から「Dockに追加」、Chromeではメニューから「アプリをインストール」などを選びます。</li>
+              <li>追加したLTだんまくんをDockやアプリ一覧から起動し、「登壇者」から入室します。</li>
+              <li>本番前に、使用する会議ツールで共有映像と弾幕が更新されることを確認します。</li>
+            </ol>
+            <p class="hint"><a href="https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/pwa-tiJZ7yUdC8"
+                target="_blank" rel="noopener noreferrer">WikiのPWA利用ガイド（別タブで開く）</a></p>
+          </XpGroupBox>
         </template>
 
         <template #admin>
@@ -77,6 +91,8 @@ useHead({
             </ol>
           </XpGroupBox>
           <p class="hint">開催を終了すると、参加者と登壇者が退出し、コメント履歴が削除されます。</p>
+          <p class="hint"><a href="https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/566h55cg6icf5zcr44gr-tkZ82X3jEw"
+              target="_blank" rel="noopener noreferrer">Wikiの管理者向けガイド（別タブで開く）</a></p>
         </template>
 
         <template #details>
@@ -84,10 +100,10 @@ useHead({
             <h3>このアプリについて</h3>
             <p>
               LTや勉強会で、参加者がブラウザから投稿したコメントを登壇者の画面に弾幕として重ねるアプリです。登壇者はタブや画面共有などして、プロジェクターなどに表示します。画面共有の映像は登壇者のブラウザ内で処理し、サーバーはコメントと開催状態を配信します。
-              1つの発表場を1人の管理者が運営し、同時に1人が登壇できます。
+              1つの発表場で、同時に1人が登壇できます。
             </p>
             <p>
-              アカウントは管理者にのみ発行され、登壇者および参加者はアカウント登録を必要としません。管理者は、共通のPINコードによる入場制限を設定できます。
+              管理者・運営者はアカウントでログインします。登壇者・参加者はアカウント登録不要です。管理者は、共通のPINコードによる入場制限を設定できます。
             </p>
             <h4>スペシャルサンクス</h4>
             <p>
@@ -117,6 +133,8 @@ useHead({
               これらの設計方針は、今後の機能追加に際しても考慮するものとします。
             </p>
           </XpGroupBox>
+          <p class="hint"><a href="https://outline-wiki.pitamai.com/s/f026ac66-dd2d-47fa-8f7f-4385d5fd3490/doc/5yip55so44ks44kk44oj-m1p3xTZuHc"
+              target="_blank" rel="noopener noreferrer">Wikiの利用ガイド（別タブで開く）</a></p>
         </template>
       </XpTabs>
       <div class="window-actions">
@@ -192,5 +210,9 @@ li+li {
 
 .hint {
   margin: var(--xp-space) 0 0;
+}
+
+.hint + fieldset {
+  margin-top: var(--xp-space);
 }
 </style>

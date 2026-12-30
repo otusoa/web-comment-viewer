@@ -1,6 +1,31 @@
 import { expect, test } from '@playwright/test'
 import type { AdminStats } from 'shared'
 
+test('使い方の各タブから対応するWikiガイドを開ける', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.goto('/pub/how')
+  for (const [tab, label] of [
+    ['参加者', '参加者向けガイド'],
+    ['登壇者', '登壇者向けガイド'],
+    ['管理者', '管理者向けガイド'],
+    ['アプリの詳細', '利用ガイド'],
+  ]) {
+    await page.getByRole('tab', { name: tab, exact: true }).click()
+    const guide = page.getByRole('link', { name: `Wikiの${label}（別タブで開く）` })
+    await expect(guide).toBeVisible()
+    await expect(guide).toHaveAttribute('href', /^https:\/\/outline-wiki\.pitamai\.com\/s\//)
+    await expect(guide).toHaveAttribute('target', '_blank')
+  }
+  await page.getByRole('tab', { name: '登壇者', exact: true }).click()
+  const macGuide = page.getByRole('group', { name: 'Macで登壇する場合（PWA）' })
+  await expect(macGuide.getByText(/Dockに追加/)).toBeVisible()
+  const pwaLink = macGuide.getByRole('link', { name: 'WikiのPWA利用ガイド（別タブで開く）' })
+  await expect(pwaLink).toHaveAttribute('href', /\/doc\/pwa-tiJZ7yUdC8$/)
+  await expect(pwaLink).toHaveAttribute('target', '_blank')
+  await page.getByRole('button', { name: 'トップに戻る' }).click()
+  await expect(page).toHaveURL(/\/$/)
+})
+
 test('開催状態に応じて導線の色とキーボード操作が切り替わる', async ({ page }) => {
   let open = false
   await page.route('**/api/venue/status', route => route.fulfill({
