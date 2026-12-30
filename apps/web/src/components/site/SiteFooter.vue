@@ -11,6 +11,8 @@ import IconShield from '~icons/fluent/shield-24-regular'
       <RouterLink to="/pub/license"><IconDocument class="ui-icon icon-control" aria-hidden="true" /> ライセンス</RouterLink>
       <RouterLink to="/pub/how"><IconGuide class="ui-icon icon-control" aria-hidden="true" /> 使い方・アプリ詳細</RouterLink>
       <RouterLink to="/admin"><IconKey class="ui-icon icon-control" aria-hidden="true" /> 管理者・共同ホストログイン</RouterLink>
+      <a href="https://outline-wiki.pitamai.com/s/57222990-d5e0-4d6e-bdb1-7e7ceafcad83/doc/li-yong-gui-yue-LcNkEOHtmX" target="_blank"
+        rel="noopener noreferrer"><IconDocument class="ui-icon icon-control" aria-hidden="true" /> 利用規約</a>
       <a href="https://outline-wiki.pitamai.com/s/61d33545-e7d8-4a2f-9607-4a5b3e6e9660" target="_blank"
         rel="noopener noreferrer"><IconShield class="ui-icon icon-control" aria-hidden="true" /> プライバシーポリシー</a>
     </nav>
