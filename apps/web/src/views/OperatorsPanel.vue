@@ -72,6 +72,12 @@ function execute(action: Exclude<Action, 'revokeAll'> | 'invite', id?: string, u
 async function copy() {
   feedback.value = await copyText(issued.value) ? 'コピーしました。' : 'URLを選択してコピーしてください。'
 }
+async function copyUserId(person: Person) {
+  feedback.value = ''
+  feedback.value = await copyText(person.id)
+    ? `${person.username}のユーザーIDをコピーしました。`
+    : `${person.username}のユーザーIDを選択して手動でコピーしてください。`
+}
 onMounted(() => search(0))
 </script>
 
@@ -109,7 +115,7 @@ onMounted(() => search(0))
   <p v-else role="status">{{ feedback }}</p>
   <XpGroupBox legend="アカウント管理">
     <form @submit.prevent="search(0)">
-      <input v-model="query" type="search" maxlength="50" aria-label="ユーザー名・表示名" placeholder="ユーザー名・表示名">
+      <input v-model="query" type="search" maxlength="50" aria-label="ユーザー名・表示名・UUID" placeholder="ユーザー名・表示名・UUID">
       <select v-model="state" aria-label="アカウント状態">
         <option value="all">全件</option>
         <option value="active">有効</option>
@@ -121,17 +127,23 @@ onMounted(() => search(0))
     <article v-for="person in data?.users" :key="person.id">
       <strong>{{ person.name }}（{{ person.username }}）</strong> {{ person.banned ? '停止中' : '有効' }}
       <div>登録　{{ date(person.createdAt) }}</div>
-      <XpButton :disabled="locked" @click="change(person.banned ? 'restore' : 'ban', person.id, person)">{{
+      <div>
+        ユーザーID　<code class="user-id">{{ person.id }}</code>
+        <XpButton size="small" type="button" :aria-label="`${person.username}のユーザーIDをコピー`" @click="copyUserId(person)">
+          ユーザーIDをコピー
+        </XpButton>
+      </div>
+      <XpButton size="small" :disabled="locked" @click="change(person.banned ? 'restore' : 'ban', person.id, person)">{{
         person.banned
           ? '停止解除' : '停止' }}</XpButton>
-      <XpButton :disabled="locked || person.banned" @click="change('reset', person.id, person)">再設定URL発行</XpButton>
-      <XpButton :disabled="locked" @click="sessionOwner = person">セッション管理</XpButton>
-      <XpButton :disabled="locked" @click="change('delete', person.id, person)">完全削除</XpButton>
+      <XpButton size="small" :disabled="locked || person.banned" @click="change('reset', person.id, person)">再設定URL発行</XpButton>
+      <XpButton size="small" :disabled="locked" @click="sessionOwner = person">セッション管理</XpButton>
+      <XpButton size="small" :disabled="locked" @click="change('delete', person.id, person)">完全削除</XpButton>
     </article>
     <div v-if="page || data?.more">
-      <XpButton :disabled="locked || !page" @click="search(page - 1)">前へ</XpButton>
+      <XpButton size="small" :disabled="locked || !page" @click="search(page - 1)">前へ</XpButton>
       {{ page + 1 }}
-      <XpButton :disabled="locked || !data?.more" @click="search(page + 1)">次へ</XpButton>
+      <XpButton size="small" :disabled="locked || !data?.more" @click="search(page + 1)">次へ</XpButton>
     </div>
   </XpGroupBox>
   <XpGroupBox v-for="key in (['invitations', 'resets'] as const)" :key="key"
@@ -140,15 +152,15 @@ onMounted(() => search(0))
       <select v-model="hours" aria-label="招待期限">
         <option v-for="(n, i) in [1, 6, 24, 72, 168]" :key="n" :value="n">{{ durations[i] }}</option>
       </select>
-      <XpButton :disabled="locked || (data?.invitations.filter(row => status(row) === '有効').length ?? 0) >= 10"
+      <XpButton size="small" :disabled="locked || (data?.invitations.filter(row => status(row) === '有効').length ?? 0) >= 10"
         @click="execute('invite')">招待URL発行</XpButton>
-      <XpButton :disabled="locked || !data?.invitations.some(row => status(row) === '有効')" @click="change('revokeAll')">
+      <XpButton size="small" :disabled="locked || !data?.invitations.some(row => status(row) === '有効')" @click="change('revokeAll')">
         すべて失効</XpButton>
     </div>
     <p v-if="!data?.[key].length">発行履歴はありません。</p>
     <article v-for="row in data?.[key]" :key="row.id">
       <strong>{{ row.username }} {{ status(row) }}</strong>　発行 {{ date(row.createdAt) }} ～ {{ date(row.expiresAt) }}
-      <XpButton v-if="status(row) === '有効'" :disabled="locked"
+      <XpButton size="small" v-if="status(row) === '有効'" :disabled="locked"
         @click="pending = { action: row.userId ? 'cancel' : 'revoke', id: row.userId ?? row.id, target: (row.username ?? '招待URL') + '（' + date(row.createdAt) + ' 発行）' }">
         失効</XpButton>
     </article>
@@ -161,6 +173,8 @@ article {
   padding: 6px 0;
   overflow-wrap: anywhere;
 }
+
+.user-id { user-select: text; }
 
 button,
 select {

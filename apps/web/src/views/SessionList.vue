@@ -45,8 +45,8 @@ onMounted(() => runSessionAction(refresh))
 <template>
   <div class="session-list">
     <p v-if="error" role="alert">{{ error }}</p>
-    <XpButton :disabled="locked" @click="runSessionAction(refresh)">一覧を更新</XpButton>
-    <XpButton :disabled="locked || !rows?.some(row => !row.current)" @click="pending = 'all'">
+    <XpButton size="small" :disabled="locked" @click="runSessionAction(refresh)">一覧を更新</XpButton>
+    <XpButton size="small" :disabled="locked || !rows?.some(row => !row.current)" @click="pending = 'all'">
       {{ userId ? '全セッションを失効' : '他のセッションを一括失効' }}
     </XpButton>
     <p v-if="rows?.length === 0">有効なセッションはありません。</p>
@@ -58,7 +58,7 @@ onMounted(() => runSessionAction(refresh))
       <div>ログイン {{ date(row.createdAt) }}</div>
       <div>最終更新 {{ date(row.updatedAt) }}</div>
       <div>有効期限 {{ date(row.expiresAt) }}</div>
-      <XpButton v-if="!row.current" :disabled="locked" @click="pending = row">失効させる</XpButton>
+      <XpButton v-if="!row.current" size="small" :disabled="locked" @click="pending = row">失効させる</XpButton>
     </article>
     <XpConfirmDialog v-if="pending" title="セッション失効の確認" confirm-label="失効させる"
       :confirm-disabled="locked" @confirm="revoke" @cancel="pending = undefined">

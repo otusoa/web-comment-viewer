@@ -88,6 +88,14 @@ async function submit(preset?: typeof presets[number]) {
     sending.value = false
   }
 }
+
+function submitOnEnter(event: KeyboardEvent) {
+  // IMEの変換確定ではブラウザーによってキーコード229が返る。
+  if (event.isComposing || event.keyCode === 229 || event.shiftKey ||
+      event.ctrlKey || event.altKey || event.metaKey) return
+  event.preventDefault()
+  if (!event.repeat) void submit()
+}
 </script>
 
 <template>
@@ -98,8 +106,10 @@ async function submit(preset?: typeof presets[number]) {
       <p v-else-if="status.commentsPaused" role="status">{{ canPostWhenPaused
         ? '一般参加者のコメント投稿は停止されています。運営権限により投稿できます' : pausedMessage }}</p>
       <form @submit.prevent="submit()">
-        <XpTextBox v-model="text" label="コメント" multiline rows="4" required aria-describedby="count feedback"
-          :aria-invalid="Boolean(validationError)" :disabled="availability.paused" :readonly="sending" @input="clearFeedback" />
+        <XpTextBox v-model="text" label="コメント" multiline rows="4" required aria-describedby="comment-keys count feedback"
+          :aria-invalid="Boolean(validationError)" :disabled="availability.paused" :readonly="sending"
+          @input="clearFeedback" @keydown.enter="submitOnEnter" />
+        <p id="comment-keys">Enterで送信、Shift+Enterで改行</p>
         <div class="window-actions">
           <XpButton type="submit" :disabled="sendDisabled || !text || Boolean(validationError)">
             <template #icon><IconSend /></template>

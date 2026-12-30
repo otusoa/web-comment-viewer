@@ -406,6 +406,8 @@ test.for([
     headers: { origin, cookie },
   })
   const operators = '/api/admin/operators'
+  await request(stats, '', undefined, 401)
+  assert.equal((await adminStats()).identity?.id, 'admin')
   const link = '/api/operator/link'
   const account = '/api/admin/account'
   const loginPath = '/api/auth/sign-in/username'
@@ -446,14 +448,19 @@ test.for([
   }
   await request(operators, admin, { action: 'restore', id: '11111111-1111-4111-8111-111111111111' }, 404)
   await request(loginPath, '', { username: 'example', password: 'wrong-password-secret' }, 401, undefined, '192.0.2.200')
-  const operatorLogin = async (value: string, clientIp?: string) => cookieOf(await request(loginPath, '', {
+  const signInOperator = (value: string, clientIp?: string) => request(loginPath, '', {
     username: 'example', password: value,
-  }, 200, undefined, clientIp), 'better-auth.session_token=')
+  }, 200, undefined, clientIp)
+  const operatorLogin = async (value: string, clientIp?: string) =>
+    cookieOf(await signInOperator(value, clientIp), 'better-auth.session_token=')
   const otherSession = await operatorLogin(password)
-  const op = await operatorLogin(password)
+  const opLogin = await signInOperator(password)
+  const op = cookieOf(opLogin, 'better-auth.session_token=')
+  const { user } = await opLogin.json() as { user: { id: string } }
   const opStats = await (await request(stats, op)).json() as AdminStats
   assert.equal(opStats.role, 'operator')
   assert.equal(opStats.identity?.name, '運営担当')
+  assert.equal(opStats.identity?.id, user.id)
   await request('/api/admin/comments', op, { accessVersion: opStats.venue.accessVersion, paused: true }, 403)
   await request('/api/admin/comments/clear', op, { accessVersion: opStats.venue.accessVersion }, 403)
   const id = opStats.identity!.id
@@ -471,6 +478,14 @@ test.for([
   assert.equal(managed.length, 2)
   assert.ok(managed.every((row: { current: boolean }) => !row.current))
   const listing = await (await request(operators, admin, { action: 'list', query: 'EXAM', state: 'active', requestId: clientRequestId })).text()
+  const searchById = async (query: string, state = 'active') => {
+    const response = await request(operators, admin, { action: 'list', query, state })
+    const result = await response.json() as { users: { id: string }[] }
+    return result.users.map(user => user.id)
+  }
+  assert.deepEqual(await searchById(` ${id.toUpperCase()} `), [id])
+  assert.deepEqual(await searchById(id, 'banned'), [])
+  assert.deepEqual(await searchById(id.slice(0, 8)), [])
   assert.equal(JSON.parse(listing).users.length, 1)
   assert.ok(!listing.includes('tokenHash') && !listing.includes('@cp-lt.invalid'))
   await request(operators, op, { action: 'list' }, 403)
@@ -565,7 +580,7 @@ test.for([
   assert.equal(new Set(completedIds).size, completedIds.length, '異なるHTTPリクエストでrequestIdを共有しない')
   const matches = (event: string, operation: string) => records.filter(record => record.event === event && record.operation === operation)
   for (const operation of completedOperations.filter(operation => !['invitation.issue', 'password_reset.issue'].includes(operation))) {
-    assert.equal(matches('admin.action.completed', operation).length, 1, operation)
+    assert.equal(matches('admin.action.completed', operation).length, operation === 'operator.list' ? 4 : 1, operation)
   }
   assert.equal(matches('admin.action.completed', 'invitation.issue').length, 11)
   assert.equal(matches('admin.action.failed', 'invitation.issue').length, 1)
@@ -596,6 +611,7 @@ test.for([
   await waitFor(second, 'message')
   const snapshot = await (await request(stats, host)).json() as AdminStats
   assert.equal(snapshot.role, 'cohost')
+  assert.equal(snapshot.identity, undefined)
   assert.equal('coHostExpiresAt' in snapshot, false)
   assert.equal(snapshot.connections.cohost, 2)
   const hostMessages: string[] = []

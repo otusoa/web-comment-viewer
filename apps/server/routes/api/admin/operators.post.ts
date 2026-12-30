@@ -28,7 +28,8 @@ async function execute(event: H3Event, input: z.infer<typeof command>, targetUse
     const { id, name, displayUsername: username, banned, createdAt } = user
     const users = db.select({ id, name, username, banned, createdAt }).from(user)
       .where(and(eq(user.role, 'operator'), input.state === 'all' ? undefined : eq(banned, input.state === 'banned'),
-        or(sql`instr(lower(${name}), lower(${input.query}))`, sql`instr(${user.username}, lower(${input.query}))`)))
+        or(sql`instr(lower(${name}), lower(${input.query}))`, sql`instr(${user.username}, lower(${input.query}))`,
+          eq(id, input.query.trim().toLowerCase()))))
       .orderBy(desc(createdAt), id).limit(21).offset(input.page * 20).all()
     const fields = (t: typeof invite | typeof reset) => ({
       id: t.id, createdAt: t.createdAt, expiresAt: t.expiresAt, usedAt: t.usedAt, revokedAt: t.revokedAt,

@@ -4,11 +4,12 @@ withDefaults(defineProps<{
   iconTone?: 'success' | 'danger' | 'warning' | 'muted'
   iconEnd?: boolean
   primary?: boolean
+  size?: 'small'
 }>(), { type: 'button' })
 </script>
 
 <template>
-  <button :type="type" :class="{ illustrated: $slots.icon, primary }">
+  <button :type="type" :class="{ illustrated: $slots.icon, primary, small: size === 'small' }">
     <span v-if="$slots.icon" class="ui-icon button-icon"
       :class="[iconTone && `icon-${iconTone}`, { 'icon-end': iconEnd }]" aria-hidden="true">
       <slot name="icon" />
@@ -41,4 +42,15 @@ button.primary:enabled {
 button.primary:enabled:hover { box-shadow: inset 0 0 0 2px #ffc35c; }
 button.primary:enabled:active { background: #10449a; }
 button.primary:focus-visible { outline: 1px dotted white; outline-offset: -4px; }
+
+button.small {
+  min-width: 44px;
+  min-height: 26px;
+  padding: 2px 6px;
+  --button-icon-size: var(--icon-inline);
+}
+
+@media (pointer: coarse) {
+  button.small { min-height: 44px; }
+}
 </style>

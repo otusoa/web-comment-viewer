@@ -6,6 +6,7 @@ import type { useAdminStats } from '../composables/useAdminStats'
 import XpButton from '../components/xp/XpButton.vue'
 import XpTextBox from '../components/xp/XpTextBox.vue'
 import XpGroupBox from '../components/xp/XpGroupBox.vue'
+import { copyText } from '../copyText'
 
 type Stats = ReturnType<typeof useAdminStats>
 const props = defineProps<{
@@ -21,7 +22,15 @@ const current = ref('')
 const password = ref('')
 const confirm = ref('')
 const message = ref('')
+const copyFeedback = ref('')
 const sessions = ref<InstanceType<typeof SessionList>>()
+
+async function copyUserId() {
+  copyFeedback.value = ''
+  copyFeedback.value = await copyText(props.identity.id)
+    ? 'ユーザーIDをコピーしました。'
+    : 'ユーザーIDを選択して手動でコピーしてください。'
+}
 
 function save(action: 'name' | 'password') {
   message.value = ''
@@ -63,6 +72,12 @@ function save(action: 'name' | 'password') {
       </form>
     </XpGroupBox>
   </template>
+  <XpGroupBox legend="ユーザーID">
+    <p><code class="user-id">{{ identity.id }}</code></p>
+    <p>監査ログでアカウントを識別するための変更できないIDです。</p>
+    <XpButton type="button" @click="copyUserId">ユーザーIDをコピー</XpButton>
+    <p v-if="copyFeedback" role="status">{{ copyFeedback }}</p>
+  </XpGroupBox>
   <XpGroupBox legend="ログインセッション">
     <SessionList ref="sessions" :request :run :locked :username="identity.username" />
   </XpGroupBox>
@@ -72,4 +87,5 @@ function save(action: 'name' | 'password') {
 <style scoped>
 form { display: grid; gap: 8px; margin-bottom: 10px; }
 form button { justify-self: start; }
+.user-id { overflow-wrap: anywhere; user-select: text; }
 </style>
