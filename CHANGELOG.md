@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.13.0](https://github.com/otusoa/web-comment-viewer/compare/v1.12.0...v1.13.0) (2026-12-30)
+
+
+### Features
+
+* **admin:** 運営者UUIDの照合機能とEnterキーでのコメント送信に対応 ([4bdbfc6](https://github.com/otusoa/web-comment-viewer/commit/4bdbfc61b1f2901b1de93af1082e549f07a47ef7))
+* 運営者UUIDの照合機能、Enterキーでのコメント送信に対応 ([898c2c0](https://github.com/otusoa/web-comment-viewer/commit/898c2c02062556eb30ac1d6d11744df39a28a919))
+
+
+### Bug Fixes
+
+* **how:** 使い方の項目を更新 ([0bac75a](https://github.com/otusoa/web-comment-viewer/commit/0bac75a781c814e38dfd365c46955ee336bb4102))
+
 ## [1.12.0](https://github.com/otusoa/web-comment-viewer/compare/v1.11.0...v1.12.0) (2026-12-30)
 
 
