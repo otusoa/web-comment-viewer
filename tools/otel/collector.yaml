@@ -1,0 +1,65 @@
+extensions:
+  health_check:
+    endpoint: "[::]:${env:PORT:-13133}"
+    path: /health
+  file_storage:
+    directory: /var/lib/otelcol/wal
+    create_directory: true
+    fsync: true
+  basic_auth/receiver:
+    htpasswd:
+      file: ${env:CPLT_OTLP_HTPASSWD_FILE:-}
+      inline: ${env:CPLT_OTLP_HTPASSWD:-}
+
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: "[::]:4318"
+        max_request_body_size: 1048576
+        auth:
+          authenticator: basic_auth/receiver
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 192
+    spike_limit_mib: 48
+
+exporters:
+  # 既存WALとの互換性のため識別子を維持する。送信先はGrafanaに限定しない。
+  otlp_http/grafana_cloud:
+    endpoint: ${env:CPLT_COLLECTOR_EXPORT_ENDPOINT}
+    timeout: 10s
+    sending_queue:
+      storage: file_storage
+      sizer: bytes
+      queue_size: ${env:CPLT_QUEUE_BYTES:-67108864}
+      num_consumers: 1
+      block_on_overflow: false
+      batch:
+        sizer: bytes
+        min_size: ${env:CPLT_COLLECTOR_BATCH_MIN_BYTES:-65536}
+        max_size: ${env:CPLT_COLLECTOR_BATCH_MAX_BYTES:-524288}
+        flush_timeout: ${env:CPLT_COLLECTOR_BATCH_TIMEOUT:-1s}
+    retry_on_failure:
+      enabled: true
+      initial_interval: 1s
+      max_interval: 30s
+      max_elapsed_time: ${env:CPLT_COLLECTOR_RETRY_MAX_ELAPSED_TIME:-24h}
+
+service:
+  extensions: [file_storage, health_check, basic_auth/receiver]
+  telemetry:
+    metrics:
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: "::"
+                port: 8888
+  pipelines:
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter]
+      exporters: [otlp_http/grafana_cloud]
