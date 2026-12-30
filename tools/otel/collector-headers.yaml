@@ -1,0 +1,3 @@
+exporters:
+  otlp_http/grafana_cloud:
+    headers: ${env:CPLT_COLLECTOR_EXPORT_HEADERS}

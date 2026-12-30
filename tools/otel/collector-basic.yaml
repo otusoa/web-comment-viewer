@@ -1,0 +1,12 @@
+extensions:
+  basic_auth/downstream:
+    client_auth:
+      username: ${env:CPLT_COLLECTOR_EXPORT_USERNAME}
+      password: ${env:CPLT_COLLECTOR_EXPORT_PASSWORD:-}
+      password_file: ${env:CPLT_COLLECTOR_EXPORT_PASSWORD_FILE:-}
+exporters:
+  otlp_http/grafana_cloud:
+    auth:
+      authenticator: basic_auth/downstream
+service:
+  extensions: [file_storage, health_check, basic_auth/receiver, basic_auth/downstream]
