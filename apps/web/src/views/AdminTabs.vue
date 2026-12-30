@@ -269,9 +269,9 @@ async function copyPin() {
         <template v-if="venue.isOpen">
           <div class="row">
             <output class="pin">{{ pin || '••••••' }}</output>
-            <XpButton :disabled="busy" @click="run(showPin)">{{ pin ? '隠す' : '表示' }}</XpButton>
-            <XpButton :disabled="!pin || busy" @click="copyPin"><template #icon><IconCopy /></template>コピー</XpButton>
-            <XpButton v-if="admin" :disabled="locked || conflict || !edited.isOpen" @click="pending = 'regenerate'"><template #icon><IconKey /></template>再生成</XpButton>
+            <XpButton size="small" :disabled="busy" @click="run(showPin)">{{ pin ? '隠す' : '表示' }}</XpButton>
+            <XpButton size="small" :disabled="!pin || busy" @click="copyPin"><template #icon><IconCopy /></template>コピー</XpButton>
+            <XpButton size="small" v-if="admin" :disabled="locked || conflict || !edited.isOpen" @click="pending = 'regenerate'"><template #icon><IconKey /></template>再生成</XpButton>
           </div>
           <span role="status">{{ feedback }}</span>
         </template>
@@ -292,9 +292,9 @@ async function copyPin() {
             <IconComment v-else class="ui-icon icon-heading" aria-hidden="true" />
             <strong>{{ room.role === '登壇者' ? '画面共有' : 'コメント投稿' }}</strong>
           </div>
-          <XpButton :disabled="locked" :aria-label="`${room.role}用のURLをコピー`"
+          <XpButton size="small" :disabled="locked" :aria-label="`${room.role}用のURLをコピー`"
             @click="run(() => copyRoom(room, false))"><template #icon><IconCopy /></template>URLをコピー</XpButton>
-          <XpButton :disabled="locked || !venue.isOpen" :aria-label="`${room.role}用の招待文をコピー`"
+          <XpButton size="small" :disabled="locked || !venue.isOpen" :aria-label="`${room.role}用の招待文をコピー`"
             @click="run(() => copyRoom(room, true))"><template #icon><IconCopy /></template>招待文をコピー</XpButton>
         </div>
         <div role="status" class="invite-result">{{ activeRoom?.path === room.path ? inviteFeedback : '' }}</div>
@@ -326,9 +326,9 @@ async function copyPin() {
         <template v-if="venue.isOpen">
           <div class="row">
             <output class="pin">{{ pin || '••••••' }}</output>
-            <XpButton :disabled="busy" @click="run(showPin)">{{ pin ? '隠す' : '表示' }}</XpButton>
-            <XpButton :disabled="!pin || busy" @click="copyPin"><template #icon><IconCopy /></template>コピー</XpButton>
-            <XpButton :disabled="locked || conflict || !edited.isOpen" @click="pending = 'regenerate'"><template #icon><IconKey /></template>再生成</XpButton>
+            <XpButton size="small" :disabled="busy" @click="run(showPin)">{{ pin ? '隠す' : '表示' }}</XpButton>
+            <XpButton size="small" :disabled="!pin || busy" @click="copyPin"><template #icon><IconCopy /></template>コピー</XpButton>
+            <XpButton size="small" :disabled="locked || conflict || !edited.isOpen" @click="pending = 'regenerate'"><template #icon><IconKey /></template>再生成</XpButton>
           </div>
           <span role="status">{{ feedback }}</span>
         </template>

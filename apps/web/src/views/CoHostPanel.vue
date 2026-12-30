@@ -82,19 +82,19 @@ async function usePin(copy: boolean) {
       <p>有効期限　{{ expiresAt === 'untilClose' ? 'この開催が終了するまで' : new Date(expiresAt).toLocaleString('ja-JP') }}</p>
       <template v-if="invite">
         <p>ログインURL、専用PIN、有効期限を含みます。運営者にだけ共有してください。</p>
-        <XpButton :disabled="locked" @click="run(() => usePin(true))">招待文をコピー</XpButton>
+        <XpButton size="small" :disabled="locked" @click="run(() => usePin(true))">招待文をコピー</XpButton>
       </template>
       <template v-else>
         <div class="row">
           <output>{{ visible || '••••••••••••' }}</output>
-          <XpButton :disabled="locked" @click="visible ? visible = '' : run(() => usePin(false))">{{ visible ? '隠す' : '表示' }}</XpButton>
-          <XpButton :disabled="locked" @click="run(() => usePin(true))">コピー</XpButton>
+          <XpButton size="small" :disabled="locked" @click="visible ? visible = '' : run(() => usePin(false))">{{ visible ? '隠す' : '表示' }}</XpButton>
+          <XpButton size="small" :disabled="locked" @click="run(() => usePin(true))">コピー</XpButton>
         </div>
         <p>再生成・失効すると共同ホスト全員がログアウトします。{{ expiresAt === 'untilClose'
           ? 'この開催の終了時にも自動で失効します。' : '開催終了後も期限までは有効です。' }}</p>
         <div class="row">
-          <XpButton :disabled="locked" @click="openIssueDialog('再生成')">再生成</XpButton>
-          <XpButton :disabled="locked" @click="pending = '失効'">失効</XpButton>
+          <XpButton size="small" :disabled="locked" @click="openIssueDialog('再生成')">再生成</XpButton>
+          <XpButton size="small" :disabled="locked" @click="pending = '失効'">失効</XpButton>
         </div>
       </template>
     </template>

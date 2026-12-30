@@ -71,8 +71,10 @@ test('入場PINを入力してからコメントを送信できる', async ({ pa
   await page.routeWebSocket('**/ws/participant', socket =>
     socket.send(JSON.stringify({ type: 'venue.updated', ...venue })),
   )
+  let posts = 0
   await page.route('**/api/comments', async route => {
     expect(route.request().postDataJSON()).toEqual({ text: 'テストコメント' })
+    posts++
     await route.fulfill({ status: 201, json: {} })
   })
 
@@ -85,10 +87,18 @@ test('入場PINを入力してからコメントを送信できる', async ({ pa
 
   const send = page.getByRole('button', { name: '送信', exact: true })
   await expect(send).toBeDisabled()
-  await page.getByRole('textbox', { name: 'コメント', exact: true }).fill('テストコメント')
+  const comment = page.getByRole('textbox', { name: 'コメント', exact: true })
+  await comment.fill('テスト')
+  await comment.press('Shift+Enter')
+  await expect(comment).toHaveValue('テスト\n')
+  await comment.fill('テストコメント')
   await expect(send.locator('[aria-hidden="true"] svg')).toHaveCount(1)
-  await send.click()
+  await comment.dispatchEvent('keydown', { key: 'Enter', isComposing: true })
+  await expect(comment).toHaveValue('テストコメント')
+  expect(posts).toBe(0)
+  await comment.press('Enter')
   await expect(page.getByText('送信完了！')).toBeVisible()
+  expect(posts).toBe(1)
 })
 
 test('ログイン画面でパスワードと共同ホスト用PINを入力できる', async ({ page }) => {
@@ -107,17 +117,19 @@ test('ログイン画面でパスワードと共同ホスト用PINを入力で�
   await expect(login).toBeEnabled()
 })
 
+const adminStats: AdminStats = {
+  role: 'admin',
+  identity: { id: 'test-admin', name: 'テスト管理者', username: 'test-admin' },
+  observedAt: '2026-12-26T00:00:00Z',
+  coHostExpiresAt: null,
+  venue: { isOpen: false, pinEnabled: true, commentsPaused: false, accessVersion: 1, openedAt: null, revision: 1 },
+  connections: { public: 0, participant: 0, presenter: 0, admin: 1, operator: 0, cohost: 0, total: 1 },
+  presenter: { state: 'vacant' },
+  commentCount: 0,
+}
+
 test('管理画面の開催操作とタブをキーボードで確認できる', async ({ page }) => {
-  const stats: AdminStats = {
-    role: 'admin',
-    identity: { id: 'test-admin', name: 'テスト管理者', username: 'test-admin' },
-    observedAt: '2026-12-26T00:00:00Z',
-    coHostExpiresAt: null,
-    venue: { isOpen: false, pinEnabled: true, commentsPaused: false, accessVersion: 1, openedAt: null, revision: 1 },
-    connections: { public: 0, participant: 0, presenter: 0, admin: 1, operator: 0, cohost: 0, total: 1 },
-    presenter: { state: 'vacant' },
-    commentCount: 0,
-  }
+  const stats = adminStats
   await page.route('**/api/admin/stats', route => route.fulfill({ json: stats }))
   await page.routeWebSocket('**/ws/admin', socket =>
     socket.send(JSON.stringify({ type: 'admin.stats', stats })),
@@ -135,4 +147,89 @@ test('管理画面の開催操作とタブをキーボードで確認できる',
   await expect(page.getByRole('tab', { name: '招待', selected: true })).toBeFocused()
   await expect(page.getByRole('button', { name: '登壇者用のURLをコピー' })).toBeEnabled()
   await expect(page.getByRole('button', { name: '登壇者用の招待文をコピー' })).toBeDisabled()
+})
+
+for (const role of ['admin', 'operator', 'cohost'] as const) {
+  test(`${role}のアカウントIDの表示とコピー`, async ({ page }) => {
+    const id = role === 'admin' ? 'admin' : '01234567-89ab-4cde-8fab-0123456789ab'
+    const stats: AdminStats = {
+      ...adminStats, role,
+      identity: role === 'cohost' ? undefined : { ...adminStats.identity!, id },
+    }
+    await page.setViewportSize({ width: 320, height: 720 })
+    await page.route('**/api/admin/stats', route => route.fulfill({ json: stats }))
+    await page.route('**/api/admin/sessions', route => route.fulfill({ json: [] }))
+    await page.routeWebSocket('**/ws/admin', () => {})
+    await page.goto('/admin')
+    const tab = page.getByRole('tab', { name: 'アカウント' })
+    if (role === 'cohost') {
+      await expect(page.getByRole('tab', { name: '全般' })).toBeVisible()
+      await expect(tab).toHaveCount(0)
+      return
+    }
+    await tab.click()
+    if (role === 'operator') await expect(page.getByRole('tab', { name: '運営者', exact: true })).toHaveCount(0)
+    const group = page.getByRole('group', { name: 'ユーザーID' })
+    const displayedId = group.getByText(id, { exact: true })
+    await expect(displayedId).toBeVisible()
+    const bounds = (await displayedId.boundingBox())!
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(320)
+    const copy = group.getByRole('button', { name: 'ユーザーIDをコピー' })
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: async (value: string) => sessionStorage.setItem('copied-id', value) },
+      })
+    })
+    await copy.click()
+    await expect(group.getByRole('status')).toHaveText('ユーザーIDをコピーしました。')
+    expect(await page.evaluate(() => sessionStorage.getItem('copied-id'))).toBe(id)
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: { writeText: async () => { throw new DOMException('コピー拒否', 'NotAllowedError') } },
+      })
+    })
+    await copy.click()
+    await expect(group.getByRole('status')).toHaveText('ユーザーIDを選択して手動でコピーしてください。')
+  })
+}
+
+test('管理者が運営者一覧から選んだ運営者のUUIDをコピーできる', async ({ page }) => {
+  const users = [
+    { id: '01234567-89ab-4cde-8fab-0123456789ab', username: 'first', banned: false },
+    { id: 'fedcba98-7654-4321-8abc-fedcba987654', username: 'second', banned: true },
+  ].map(user => ({ ...user, name: '運営担当', createdAt: adminStats.observedAt }))
+  await page.setViewportSize({ width: 320, height: 720 })
+  await page.route('**/api/admin/stats', route => route.fulfill({ json: adminStats }))
+  await page.route('**/api/admin/operators', route => {
+    const { query } = route.request().postDataJSON() as { query: string }
+    return route.fulfill({
+      json: { users: query ? users.filter(user => user.id === query) : users, more: false, invitations: [], resets: [] },
+    })
+  })
+  await page.routeWebSocket('**/ws/admin', () => {})
+  await page.goto('/admin')
+  await page.getByRole('tab', { name: '運営者', exact: true }).click()
+  for (const user of users) {
+    const id = page.getByText(user.id, { exact: true })
+    await expect(id).toBeVisible()
+    const bounds = (await id.boundingBox())!
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(320)
+  }
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (value: string) => sessionStorage.setItem('copied-id', value) },
+    })
+  })
+  const copyId = page.getByRole('button', { name: 'secondのユーザーIDをコピー' })
+  const search = page.getByRole('button', { name: '検索・更新' })
+  await expect(copyId).toHaveCSS('min-height', '26px')
+  expect((await copyId.boundingBox())!.height).toBeLessThan((await search.boundingBox())!.height)
+  await copyId.click()
+  await expect(page.getByText('secondのユーザーIDをコピーしました。')).toBeVisible()
+  expect(await page.evaluate(() => sessionStorage.getItem('copied-id'))).toBe(users[1].id)
+  await page.getByRole('searchbox', { name: 'ユーザー名・表示名・UUID' }).fill(users[1].id)
+  await search.click()
+  await expect(page.getByText(users[0].id, { exact: true })).toHaveCount(0)
+  await expect(page.getByText(users[1].id, { exact: true })).toBeVisible()
 })
