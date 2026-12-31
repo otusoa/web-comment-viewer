@@ -309,6 +309,15 @@ test.for([
   const manage = '/api/admin/cohost'
   const signIn = '/api/cohost/login'
   const stats = '/api/admin/stats'
+  async function assertRole(role: string, cookie = '') {
+    const response = await request('/api/auth/role', cookie)
+    assert.equal(response.headers.get('cache-control'), 'no-store')
+    assert.deepEqual(await response.json(), { role })
+  }
+  await assertRole('guest')
+  await assertRole('guest', 'better-auth.session_token=bad.signature; cp_lt_cohost=invalid')
+  await assertRole('admin', admin)
+  await request(stats, participant, undefined, 401)
   const generate = async (revision: number, hours: number | 'untilClose' | null) =>
     (await request(manage, admin, { revision, hours })).json() as Promise<CoHostPin>
   await request(manage, admin, { revision: 7, hours: 'untilClose' }, 409)
@@ -384,6 +393,8 @@ test.for([
   const otherHost = await hostLogin()
   await request('/api/auth/sign-in/username', host, { username: 'tester', password }, 409)
   await request(stats, admin + '; ' + host, undefined, 409)
+  await assertRole('cohost', host)
+  await assertRole('conflict', admin + '; ' + host)
   await request(manage, host, undefined, 403)
   await request(manage, host, { revision: 8, hours: null }, 403)
   await request('/api/admin/pin/regenerate', host, { revision: 8 }, 403)
@@ -458,6 +469,8 @@ test.for([
   const op = cookieOf(opLogin, 'better-auth.session_token=')
   const { user } = await opLogin.json() as { user: { id: string } }
   const opStats = await (await request(stats, op)).json() as AdminStats
+  await assertRole('operator', op)
+  await assertRole('conflict', op + '; ' + host)
   assert.equal(opStats.role, 'operator')
   assert.equal(opStats.identity?.name, '運営担当')
   assert.equal(opStats.identity?.id, user.id)
@@ -548,6 +561,18 @@ test.for([
   }
   await request(account, a.cookie, { action: 'others' })
   await request('/api/auth/sign-out', a.cookie, {})
+  await assertRole('guest', a.cookie)
+  const expiring = await operatorLogin(password, '192.0.2.24')
+  const expiringSession = (await (await request(sessions, expiring, { action: 'list' })).json() as SessionItem[])[0]
+  const expiryDb = new DatabaseSync(join(dir.path, 'test.sqlite'))
+  try {
+    assert.equal(expiryDb.prepare('UPDATE session SET expires_at = ? WHERE id = ?')
+      .run(Date.now() - 1000, expiringSession.id).changes, 1)
+  } finally {
+    expiryDb.close()
+  }
+  await assertRole('guest', expiring)
+  await request(stats, expiring, undefined, 401)
   const cancelledReset = await issueToken('reset', id)
   await request(operators, admin, { action: 'cancel', id })
   await request(link, '', { token: cancelledReset, kind: 'reset', check: false, password, confirm: password }, 410)

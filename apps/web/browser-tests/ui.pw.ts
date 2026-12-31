@@ -1,6 +1,34 @@
 import { expect, test } from '@playwright/test'
 import type { AdminStats } from 'shared'
 
+test('一般ページで遷移やフォーカス復帰時にロールを再確認する', async ({ page }) => {
+  let role = 'guest'
+  let statsRequests = 0
+  await page.route('**/api/admin/stats', route => {
+    statsRequests++
+    return route.fulfill({ status: 401 })
+  })
+  await page.route('**/api/auth/role', route => role === 'offline'
+    ? route.abort()
+    : route.fulfill({ json: { role } }))
+  await page.goto('/pub/how')
+  const badge = page.locator('.role-badge')
+  await expect(badge).toHaveAttribute('data-role', 'guest')
+
+  role = 'cohost'
+  await page.getByRole('button', { name: 'トップに戻る' }).click()
+  await expect(badge).toHaveAttribute('data-role', 'cohost')
+
+  role = 'conflict'
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(badge).toHaveAttribute('data-role', 'conflict')
+
+  role = 'offline'
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(badge).toHaveAttribute('data-role', 'unverified')
+  expect(statsRequests).toBe(0)
+})
+
 test('使い方の各タブから対応するWikiガイドを開ける', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 })
   await page.goto('/pub/how')
@@ -152,6 +180,38 @@ const adminStats: AdminStats = {
   presenter: { state: 'vacant' },
   commentCount: 0,
 }
+
+test('管理画面でログインとログアウト後にロール表示が更新される', async ({ page }) => {
+  let signedIn = false
+  await page.route('**/api/operator/prepare', route => route.fulfill({ status: 204 }))
+  await page.route('**/api/auth/sign-in/username', route => {
+    signedIn = true
+    return route.fulfill({ json: {} })
+  })
+  await page.route('**/api/auth/sign-out', route => {
+    signedIn = false
+    return route.fulfill({ json: {} })
+  })
+  await page.route('**/api/admin/stats', route => signedIn
+    ? route.fulfill({ json: adminStats })
+    : route.fulfill({ status: 401 }))
+  await page.routeWebSocket('**/ws/admin', () => {})
+
+  await page.goto('/admin')
+  const badge = page.locator('.role-badge')
+  await expect(page).toHaveURL(/\/admin\/login$/)
+  await expect(badge).toHaveAttribute('data-role', 'guest')
+  await page.getByLabel('ユーザー名').fill('tester')
+  await page.getByLabel('パスワード', { exact: true }).fill('test-password')
+  await page.getByRole('button', { name: 'ログイン', exact: true }).click()
+  await expect(page).toHaveURL(/\/admin$/)
+  await expect(badge).toHaveAttribute('data-role', 'admin')
+  await page.getByRole('button', { name: 'ログアウト', exact: true }).click()
+  await page.getByRole('dialog', { name: 'ログアウト' })
+    .getByRole('button', { name: 'ログアウト', exact: true }).click()
+  await expect(page).toHaveURL(/\/admin\/login$/)
+  await expect(badge).toHaveAttribute('data-role', 'guest')
+})
 
 test('管理画面の開催操作とタブをキーボードで確認できる', async ({ page }) => {
   const stats = adminStats

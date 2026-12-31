@@ -17,23 +17,16 @@ async function refreshUserRole() {
   activeRequest = controller
   const { signal } = controller
   try {
-    const response = await fetch('/api/admin/stats', { signal, cache: 'no-store' })
+    const response = await fetch('/api/auth/role', { signal, cache: 'no-store' })
     if (signal.aborted) return
-    if (response.status === 401) {
-      role.value = 'guest'
-      return
-    }
-    if (response.status === 409) {
-      role.value = 'conflict'
-      return
-    }
     if (!response.ok) {
       role.value = 'unverified'
       return
     }
-    const data = await response.json() as { role?: 'admin' | 'operator' | 'cohost' }
+    const { role: next } = await response.json() as { role?: unknown }
     if (signal.aborted) return
-    role.value = data.role === 'admin' || data.role === 'operator' || data.role === 'cohost' ? data.role : 'guest'
+    role.value = next === 'admin' || next === 'operator' || next === 'cohost' ||
+      next === 'guest' || next === 'conflict' ? next : 'unverified'
   } catch {
     if (!signal.aborted) role.value = 'unverified'
   } finally {
